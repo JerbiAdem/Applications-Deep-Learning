@@ -94,8 +94,16 @@ gh pr create --fill                         # ou depuis GitHub ; écrire "Closes
 - Petits commits fréquents. Pas de commit géant la veille du rendu.
 
 ### Récupérer les nouveaux TD du cours
+Quand on clone notre dépôt, on n'a que `origin`. Pour recevoir les nouveaux TD, chacun ajoute une fois le dépôt du prof :
 ```bash
-git pull prof main     # puis git push origin main
+git remote add prof https://github.com/FranklinB13/applications-modeles-ia-td
+git remote -v          # doit afficher origin (notre dépôt) et prof (le cours)
+```
+Puis, quand le prof publie quelque chose (une seule personne le fait pour le groupe, et prévient les autres) :
+```bash
+git switch main && git pull origin main
+git pull prof main     # fusionne les nouveautés du cours
+git push origin main
 ```
 
 ### Rituels
