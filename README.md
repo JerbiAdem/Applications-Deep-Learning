@@ -8,7 +8,7 @@
 | Rôle | Membre | GitHub | Partie |
 |---|---|---|---|
 | P1 | Adem (nom à compléter) | JerbiAdem | Inspection des tôles (NEU-DET) |
-| P2 | Aziz (nom à compléter) | À COMPLÉTER | Défauts rares (15 images) + protocole de test |
+| P2 | Aziz (nom à compléter) | amasmoudi-tech | Défauts rares (15 images) + protocole de test |
 | P3 | Jawad (nom à compléter) | À COMPLÉTER | Pompes (SKAB) + pipeline et reproductibilité |
 
 ## Installation
