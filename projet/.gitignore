@@ -1,5 +1,7 @@
-# Sauvegardes non versionnées (cf. sujet) : poids, calculs longs, résultats
-modeles/
-cache/
+# Le sujet exige que le pipeline se relance en moins de 15 min à partir des sauvegardes :
+# les poids retenus (modeles/) et les calculs longs (cache/) sont donc VERSIONNÉS.
+# "!cache/" annule la règle "cache/" du .gitignore racine (fichier du prof), qui s'appliquerait aussi ici.
+# Seuls les résultats, régénérés à chaque lancement, ne sont pas versionnés.
+!cache/
 sorties/
 __pycache__/
