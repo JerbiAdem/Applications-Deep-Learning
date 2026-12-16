@@ -1,0 +1,5 @@
+# Sauvegardes non versionnées (cf. sujet) : poids, calculs longs, résultats
+modeles/
+cache/
+sorties/
+__pycache__/
