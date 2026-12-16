@@ -61,3 +61,14 @@ NEU_N_TRAIN = 180
 # Graine du tirage, fixée avant tout résultat (valeur par défaut des TD) et jamais changée ensuite : changer
 # de graine pour « un meilleur test » serait un réglage sur le test.
 NEU_GRAINE = 0
+
+# --------------------------------------------------------------------------
+# Détecteur YOLO (toles/detecteur.py)
+# --------------------------------------------------------------------------
+# Point de départ de tout entraînement : les poids COCO officiels (comme au TD 2), jamais un modèle déjà entraîné
+# sur NEU, qui aurait pu voir des images de validation ou de test d'une autre variante.
+YOLO_BASE = "yolov8n.pt"
+# Graine des entraînements YOLO (les défauts rares en font varier d'autres pour mesurer la dispersion).
+YOLO_GRAINE = 0
+# Dossiers de travail d'Ultralytics (runs/) : régénérables, donc dans le cache/ racine non versionné.
+YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
