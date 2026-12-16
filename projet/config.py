@@ -37,17 +37,26 @@ NEU_DOSSIER = DONNEES / "NEU"
 CACHE_DONNEES = RACINE / "cache"
 
 # --------------------------------------------------------------------------
-# NEU-DET : un seul découpage pour tout le projet (tp.decoupage_neu avec ces paramètres)
+# NEU-DET : un seul découpage pour tout le projet, généré une fois avec tp.decoupage_neu et ces paramètres
 # --------------------------------------------------------------------------
+# Découpage figé : tp.decoupage_neu tire les images dans l'ordre de leurs chemins complets, et cet ordre dépend
+# de la façon dont l'archive Kaggle est rangée (train/images/<classe>/ chez l'un, IMAGES/ à plat chez l'autre).
+# Deux archives donnent donc deux découpages, et nos poids sauvegardés seraient évalués, chez le correcteur, sur
+# des images vues à l'entraînement. Le découpage est donc écrit une seule fois dans ce fichier versionné
+# ({nom d'image sans extension : partie}), que tout le projet relit au lieu de le recalculer.
+NEU_DECOUPAGE = CACHE / "decoupage_neu.json"
+# Boîtes attendues en validation et en test avec le découpage figé, mesurées sur l'archive d'Adem
+# (train/ + validation/). Un écart signale des annotations différentes : les mesures ne seraient plus comparables.
+NEU_BOITES_ATTENDUES = {"val": 274, "test": 1427}
 # 100 images de test par classe (600 au total) : un rappel par classe se lit alors à 1 point près par image,
 # assez fin pour comparer les méthodes classe par classe. C'est aussi la valeur par défaut des TD.
 NEU_N_TEST = 100
 # 20 images de validation par classe (120 au total) : assez pour régler hyperparamètres et seuils sans trop
 # retirer à l'entraînement. Valeur par défaut de tp.decoupage_neu.
 NEU_N_VAL = 20
-# 180 = 300 - 100 - 20 : toutes les images restantes de chaque classe. Le classifieur s'entraîne ainsi sur
-# exactement les mêmes images que le détecteur (voc_vers_yolo met tout le reste en entraînement), et non sur
-# les 30 par classe que charger_neu prend par défaut.
+# 180 = 300 - 100 - 20 : toutes les images restantes de chaque classe vont en entraînement, pour le classifieur
+# comme pour le détecteur (et non les 30 par classe que charger_neu prend par défaut). Sert de contrôle dans
+# toles/donnees.verifier().
 NEU_N_TRAIN = 180
 # Graine du tirage, fixée avant tout résultat (valeur par défaut des TD) et jamais changée ensuite : changer
 # de graine pour « un meilleur test » serait un réglage sur le test.

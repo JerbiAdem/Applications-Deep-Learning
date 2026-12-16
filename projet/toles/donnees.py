@@ -1,10 +1,12 @@
-"""Chargement NEU-DET avec le découpage unique tp.decoupage_neu().
+"""Chargement NEU-DET avec le découpage unique du projet, figé dans config.NEU_DECOUPAGE.
 
 C'est le seul endroit du projet qui découpe NEU-DET : classification, détection et défauts rares passent tous
-par ici, avec les paramètres de config.py, et sont donc mesurés sur les mêmes images de validation et de test.
+par ici, et sont donc mesurés sur les mêmes images de validation et de test, quelle que soit l'archive
+NEU-DET téléchargée.
 
 Lancer `uv run python -m projet.toles.donnees` vérifie le découpage et le jeu YOLO complet.
 """
+import json
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -16,21 +18,47 @@ PARTIES = ("train", "val", "test")
 
 
 def parties_neu() -> dict:
-    """{nom de l'image sans extension : "train" | "val" | "test"}, le découpage commun du projet."""
-    return tp.decoupage_neu(n_test_par_classe=config.NEU_N_TEST, n_val_par_classe=config.NEU_N_VAL,
-                            graine=config.NEU_GRAINE)
+    """{nom de l'image sans extension : "train" | "val" | "test"}, lu dans le découpage figé."""
+    if not config.NEU_DECOUPAGE.exists():
+        # Première création seulement. Le mode "x" refuse d'écraser un fichier existant : une fois versionné,
+        # c'est lui qui fait foi, et le recalculer depuis une autre archive donnerait un autre découpage.
+        parties = tp.decoupage_neu(n_test_par_classe=config.NEU_N_TEST, n_val_par_classe=config.NEU_N_VAL,
+                                   graine=config.NEU_GRAINE)
+        with open(config.NEU_DECOUPAGE, "x", encoding="utf-8") as f:
+            json.dump(parties, f, indent=1, sort_keys=True)
+    return json.loads(config.NEU_DECOUPAGE.read_text(encoding="utf-8"))
+
+
+def _images_neu(parties: dict) -> dict:
+    """{nom : (chemin, classe)} des images de donnees/NEU/, après contrôle qu'elles sont celles du découpage."""
+    # tp._neu_images trouve les images et leur classe (indice dans tp.NEU_CLASSES), sans doublons, quelle que
+    # soit l'archive. Seul leur ordre dépend de l'archive, et on ne s'en sert pas : tout passe par les noms.
+    chemins, y = tp._neu_images()
+    images = {p.stem: (p, c) for p, c in zip(chemins, y)}
+    manquantes = sorted(parties.keys() - images.keys())
+    en_trop = sorted(images.keys() - parties.keys())
+    if manquantes or en_trop:
+        raise ValueError(f"L'archive de {config.NEU_DOSSIER} ne correspond pas au découpage figé "
+                         f"{config.NEU_DECOUPAGE.name} : {len(manquantes)} image(s) manquante(s) {manquantes[:5]}, "
+                         f"{len(en_trop)} image(s) absente(s) du découpage {en_trop[:5]}.")
+    return images
 
 
 def charger_classification():
     """Chemins des images et classes, par partie : ({"train": (images, y), "val": ..., "test": ...}, classes).
 
-    n_train_par_classe vaut NEU_N_TRAIN (toutes les images restantes) et non 30 comme par défaut : sinon le
-    classifieur verrait moins d'images que le détecteur, et la comparaison ne serait pas équitable.
+    Les parties viennent du découpage figé, et non de tp.charger_neu, qui redécoupe selon l'ordre des chemins.
+    L'entraînement garde toutes ses images (NEU_N_TRAIN par classe) : le classifieur voit ainsi exactement les
+    mêmes images que le détecteur. Dans chaque partie, les images sont triées par nom, pour un ordre identique
+    d'une archive à l'autre.
     """
-    im_tr, y_tr, im_va, y_va, im_te, y_te, classes = tp.charger_neu(
-        n_train_par_classe=config.NEU_N_TRAIN, n_test_par_classe=config.NEU_N_TEST,
-        graine=config.NEU_GRAINE, n_val_par_classe=config.NEU_N_VAL)
-    return {"train": (im_tr, y_tr), "val": (im_va, y_va), "test": (im_te, y_te)}, classes
+    parties = parties_neu()
+    images = _images_neu(parties)
+    jeux = {}
+    for partie in PARTIES:
+        noms = sorted(n for n, p in parties.items() if p == partie)
+        jeux[partie] = ([images[n][0] for n in noms], [images[n][1] for n in noms])
+    return jeux, list(tp.NEU_CLASSES)
 
 
 def _parties_du_jeu(dossier: Path) -> dict:
@@ -52,6 +80,9 @@ def preparer_yolo(nom: str = "complet", images_train=None) -> Path:
 
     if images_train is not None:
         garder = {Path(str(i)).stem for i in images_train}
+        # Une liste vide donnerait un entraînement vide, sans doute par erreur (filtre raté en amont).
+        if not garder:
+            raise ValueError("images_train est vide : aucune image d'entraînement ne serait gardée.")
         # Garde-fou : une image de validation ou de test dans l'entraînement fausserait toutes les mesures.
         hors_train = sorted(n for n in garder if parties.get(n) != "train")
         if hors_train:
@@ -69,6 +100,8 @@ def preparer_yolo(nom: str = "complet", images_train=None) -> Path:
         if _parties_du_jeu(dossier) != parties:
             raise ValueError(f"{dossier} existe déjà avec d'autres images : choisir un autre nom ou le supprimer.")
         return yaml
+    # voc_vers_yolo ignore sans le dire les images du découpage absentes de l'archive : on le vérifie avant.
+    _images_neu(parties_neu())
     if dossier.exists():
         # Sans config.yaml, c'est un jeu interrompu en cours d'écriture ; voc_vers_yolo exige un dossier vide.
         shutil.rmtree(dossier)
@@ -96,7 +129,7 @@ def verifier() -> None:
 
     print(f"{'partie':<6} {'images':>6}  " + "  ".join(f"{c[:10]:>10}" for c in classes)
           + f"  {'boîtes':>6} {'sans boîte':>10}")
-    total_boites = 0
+    total_boites, ecarts = 0, []
     for partie in PARTIES:
         images, y = jeux[partie]
         noms = {Path(p).stem for p in images}
@@ -109,8 +142,17 @@ def verifier() -> None:
         total_boites += n_boites
         print(f"{partie:<6} {len(images):>6}  " + "  ".join(f"{effectifs[k]:>10}" for k in range(len(classes)))
               + f"  {n_boites:>6} {sans_boite:>10}")
+        # Mêmes images mais autres boîtes : les annotations de l'archive diffèrent. Ce n'est pas bloquant pour
+        # l'entraînement, mais les mesures de validation et de test ne seraient plus comparables entre nous.
+        if partie in config.NEU_BOITES_ATTENDUES and n_boites != config.NEU_BOITES_ATTENDUES[partie]:
+            ecarts.append(f"{partie} : {n_boites} boîtes au lieu de {config.NEU_BOITES_ATTENDUES[partie]}")
     print(f"\nTotal : {len(parties)} images, {total_boites} boîtes.")
+    print(f"Découpage figé lu dans {config.NEU_DECOUPAGE}.")
     print("Mêmes images par partie en classification, dans le découpage et dans le jeu YOLO : OK.")
+    for e in ecarts:
+        print(f"ATTENTION, annotations différentes de celles de référence : {e}")
+    if not ecarts:
+        print("Boîtes de validation et de test conformes aux valeurs attendues : OK.")
     print(f"Jeu YOLO : {dossier / 'config.yaml'}")
 
 
