@@ -53,7 +53,7 @@ projet/
                     evaluation, robustesse                                 (Adem)
   rares/            reduction, solutions, experiences                      (Aziz)
   pompes/           donnees, reference, autoencodeur, evaluation           (Jawad)
-  modeles/ cache/ sorties/   non versionnés (.gitignore)
+  modeles/ cache/   sauvegardes versionnées (poids, calculs longs) ; sorties/ non versionné
 ```
 
 Les choix principaux (détaillés dans les issues) :
@@ -77,7 +77,7 @@ Les choix principaux (détaillés dans les issues) :
 1. **Le test n'est lu qu'une fois**, par `test_final.py`, à J11, tous ensemble. Tous les choix se font sur la validation.
 2. **Un seul découpage NEU** : `tp.decoupage_neu()`, pour tous les modèles.
 3. **Les hypothèses de coût** sont fixées ensemble à la réunion de cadrage (#1). Personne ne les change seul.
-4. Chaque expérience de validation est notée dans le Sheet, onglet **« Journal validation »**. C'est notre preuve
+4. Chaque expérience de validation est notée dans **`projet/journal.md`** (le prof ne voit pas le Sheet). C'est notre preuve
    qu'aucun réglage n'a été fait sur le test.
 5. Code **commenté**, écrit par nous. Le sujet demande de limiter l'IA.
 

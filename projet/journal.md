@@ -1,5 +1,7 @@
 # Journal de validation
 
-Chaque expérience sur la validation est aussi reportée dans l'onglet « Journal validation » du Google Sheet.
-Rien ici ne concerne le test.
+Une ligne par expérience, au fil de l'eau. Tous les choix (hyperparamètres, seuils, méthode retenue) se font
+sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `test_final.py`.
 
+| Date | Membre | Partie | Méthode | Réf. / DL | Condition | Graine | Configuration | Métrique | Valeur (val) | Coût attendu (val) | Seuil | Commit | Retenue ? | Commentaire |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
