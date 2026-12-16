@@ -72,3 +72,6 @@ YOLO_BASE = "yolov8n.pt"
 YOLO_GRAINE = 0
 # Dossiers de travail d'Ultralytics (runs/) : régénérables, donc dans le cache/ racine non versionné.
 YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
+# Résultats de validation de chaque essai YOLO (quelques Ko, versionnés) : les chiffres du journal se recalculent
+# depuis le dépôt sans refaire d'entraînement de 30 min.
+ESSAIS_YOLO = CACHE / "essais_yolo"

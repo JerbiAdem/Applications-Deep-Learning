@@ -4,7 +4,9 @@ entrainer_yolo sert aussi aux défauts rares (rares/), avec un jeu YOLO à l'ent
 Ce module ne lit jamais le test : seul projet/test_final.py le fait, une fois, à la fin.
 
 Lancer `uv run python -m projet.toles.detecteur` fait un mini-entraînement (2 epochs, 10 % de l'entraînement)
-pour vérifier tout le chemin du code, puis supprime ses poids.
+pour vérifier tout le chemin du code, puis supprime ses poids et affiche la synthèse des graines.
+La synthèse seule, sans entraînement :
+    uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_graines()"
 """
 import shutil
 import time
@@ -78,6 +80,31 @@ def afficher(resultats: dict) -> None:
     print(f"  {'mAP@0.5':<16}        {resultats['map50']:.3f}   (mAP@0.5:0.95 = {resultats['map50_95']:.3f})")
 
 
+# Essais du réglage retenu (416 px, 100 epochs) par graine ; la graine 0 est l'essai A, devenu yolo_complet.pt.
+ESSAIS_PAR_GRAINE = {0: "A.json", 1: "yolo_complet_g1.json", 2: "yolo_complet_g2.json"}
+
+
+def synthese_graines() -> dict:
+    """mAP@0.5 moyen ± écart-type sur les graines, global et par classe, lu dans config.ESSAIS_YOLO.
+
+    Un seul entraînement ne dit pas si un écart vient du réglage ou du hasard : la dispersion entre graines donne
+    l'ordre de grandeur du bruit. Écart-type avec ddof=1 (statistics.stdev), car 3 graines sont un échantillon.
+    """
+    import json
+    import statistics
+
+    essais = [json.loads((config.ESSAIS_YOLO / f).read_text(encoding="utf-8")) for f in ESSAIS_PAR_GRAINE.values()]
+    series = {"mAP@0.5": [e["map50"] for e in essais], "mAP@0.5:0.95": [e["map50_95"] for e in essais]}
+    series |= {c: [e["ap50_par_classe"][c] for e in essais] for c in tp.NEU_CLASSES}
+    print(f"Réglage retenu, graines {list(ESSAIS_PAR_GRAINE)} (validation) :")
+    synthese = {}
+    for nom, valeurs in series.items():
+        synthese[nom] = (statistics.mean(valeurs), statistics.stdev(valeurs))
+        print(f"  {nom:<16} " + " / ".join(f"{v:.3f}" for v in valeurs)
+              + f"  ->  {synthese[nom][0]:.3f} ± {synthese[nom][1]:.3f}")
+    return synthese
+
+
 if __name__ == "__main__":
     # Vérification rapide du chemin complet (préparation, entraînement, copie des poids, mesure sur la
     # validation). Les chiffres d'un tel essai n'ont aucun sens et ne vont pas dans le journal.
@@ -87,4 +114,6 @@ if __name__ == "__main__":
     print(f"Poids : {poids} ({poids.stat().st_size / 1e6:.1f} Mo)")
     afficher(evaluer_yolo_val(poids, yaml, imgsz=320))
     poids.unlink()  # poids d'essai : à ne jamais versionner
-    print("Chemin du code vérifié ; poids d'essai supprimés.")
+    print("Chemin du code vérifié ; poids d'essai supprimés.\n")
+    # Rappel des vrais essais, recalculé depuis les JSON versionnés (les chiffres du journal).
+    synthese_graines()
