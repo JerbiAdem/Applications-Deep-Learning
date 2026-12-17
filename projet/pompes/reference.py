@@ -8,7 +8,7 @@ Deux méthodes classiques, entraînées sur le fonctionnement normal seul (le d�
   fenêtre (moyenne, écart-type et dernière valeur de chaque capteur).
 
 Les hyperparamètres (taille de fenêtre, part de variance, taille des échantillons) se choisissent par l'AP
-(aire sous la courbe précision-rappel) sur les fenêtres de VALIDATION. L'AP compare les scores sans choisir de
+(aire sous la courbe précision-rappel) sur les fenêtres de VALIDATION, toutes évaluées sur les mêmes instants. L'AP compare les scores sans choisir de
 seuil ; le seuil, lui, viendra des coûts (#16). Le test n'est jamais lu ici.
 
 Lancer `uv run python -m projet.pompes.reference` refait le réglage, écrit le tableau complet dans
@@ -16,7 +16,6 @@ projet/sorties/ et la configuration retenue dans projet/cache/pompes_reference.j
 """
 import json
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -24,22 +23,21 @@ from sklearn.decomposition import PCA
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import average_precision_score
 
+from projet import config
 from projet.pompes import donnees
-
-# Dossier projet/ (à remplacer par config.PROJET une fois la PR #25 d'Adem fusionnée).
-PROJET = Path(__file__).resolve().parents[1]
-
-# Graine fixée avant tout résultat, jamais changée ensuite (à déplacer dans config.py avec les autres graines).
-GRAINE = 0
 
 # Grilles essayées. Tailles de fenêtre : 10 s, 30 s et 60 s. Une fenêtre longue voit mieux une dérive lente, mais
 # elle met plus de temps à se remplir d'instants anormaux, donc à alerter.
 TAILLES = (10, 30, 60)
+# Comparaison équitable : toutes les tailles sont évaluées sur les mêmes instants. Une fenêtre de 60 s ne peut se
+# terminer qu'à la 60e seconde d'une expérience ; on écarte donc, pour toutes les tailles, les instants situés
+# avant cette position (les 59 premières secondes de chaque expérience de validation).
+DEBUT_EVALUATION = max(TAILLES) - 1
 VARIANCES_ACP = (0.90, 0.95, 0.99)    # part de variance gardée par l'ACP
 ECHANTILLONS_IF = (256, 2048)         # nombre de fenêtres tirées pour construire chaque arbre
 
-FICHIER_RETENU = PROJET / "cache" / "pompes_reference.json"
-FICHIER_TABLEAU = PROJET / "sorties" / "pompes_reference_validation.csv"
+FICHIER_RETENU = config.CACHE / "pompes_reference.json"
+FICHIER_TABLEAU = config.SORTIES / "pompes_reference_validation.csv"
 
 
 def resume_fenetres(X):
@@ -71,7 +69,7 @@ class ReferenceIF:
     """Isolation Forest sur le résumé des fenêtres ; score élevé = fenêtre facile à isoler, donc atypique."""
 
     def __init__(self, echantillons):
-        self.foret = IsolationForest(n_estimators=300, max_samples=echantillons, random_state=GRAINE)
+        self.foret = IsolationForest(n_estimators=300, max_samples=echantillons, random_state=config.POMPES_GRAINE)
 
     def entrainer(self, X):
         self.foret.fit(resume_fenetres(X))
@@ -95,16 +93,19 @@ def regler(parties):
     for taille in TAILLES:
         train = donnees.fenetres(parties["train"], taille, stats)
         val = donnees.fenetres(parties["val"], taille, stats)
+        communs = val["t"] >= DEBUT_EVALUATION  # mêmes instants évalués pour toutes les tailles
         grille = [("ACP", v) for v in VARIANCES_ACP] + [("Isolation Forest", e) for e in ECHANTILLONS_IF]
         for methode, parametre in grille:
             debut = time.perf_counter()
             modele = construire(methode, parametre).entrainer(train["X"])
-            ap = average_precision_score(val["y"], modele.scores(val["X"]))
+            y = val["y"][communs]
+            ap = average_precision_score(y, modele.scores(val["X"][communs]))
+            # part_anormale_val : l'AP qu'obtiendrait un score au hasard, sur les instants évalués.
             lignes.append({"methode": methode, "taille": taille, "parametre": parametre, "ap_val": round(ap, 3),
+                           "part_anormale_val": round(y.mean(), 3),
                            "secondes": round(time.perf_counter() - debut, 1)})
-            print(f"{methode:<17} fenêtre {taille:>2} s  paramètre {parametre:<5}  AP val {ap:.3f}")
-    # Repère : un score au hasard obtient une AP égale à la part de fenêtres anormales.
-    print(f"Part de fenêtres anormales en validation (AP du hasard) : {val['y'].mean():.3f}")
+            print(f"{methode:<17} fenêtre {taille:>2} s  paramètre {parametre:<5}  AP val {ap:.3f}"
+                  f"  (hasard {y.mean():.3f})")
     # Tri stable : à AP égale, on garde l'ordre de la grille, donc la fenêtre la plus courte (alerte plus tôt) et
     # la part de variance la plus faible (modèle plus simple).
     return pd.DataFrame(lignes).sort_values("ap_val", ascending=False, kind="stable", ignore_index=True)
@@ -134,7 +135,7 @@ if __name__ == "__main__":
     retenue = {"methode": meilleure["methode"], "taille": int(meilleure["taille"]),
                "parametre": float(meilleure["parametre"]) if meilleure["methode"] == "ACP"
                else int(meilleure["parametre"]),
-               "ap_val": float(meilleure["ap_val"]), "graine": GRAINE}
+               "ap_val": float(meilleure["ap_val"]), "graine": config.POMPES_GRAINE}
     FICHIER_RETENU.parent.mkdir(exist_ok=True)
     FICHIER_RETENU.write_text(json.dumps(retenue, indent=1, ensure_ascii=False), encoding="utf-8")
     print("\nClassement sur la validation :")
