@@ -75,3 +75,10 @@ YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
 # Résultats de validation de chaque essai YOLO (quelques Ko, versionnés) : les chiffres du journal se recalculent
 # depuis le dépôt sans refaire d'entraînement de 30 min.
 ESSAIS_YOLO = CACHE / "essais_yolo"
+
+# --------------------------------------------------------------------------
+# Pompes SKAB (pompes/)
+# --------------------------------------------------------------------------
+# Graine des modèles des pompes (Isolation Forest, autoencodeurs), fixée avant tout résultat et jamais changée
+# ensuite. Le découpage SKAB, lui, n'a pas de hasard : il est écrit à la main dans pompes/donnees.py.
+POMPES_GRAINE = 0

@@ -5,6 +5,9 @@ exactement les mêmes données d'entraînement, de validation et de test.
 
 Lancer `uv run python -m projet.pompes.donnees` affiche le découpage et vérifie qu'il est propre.
 """
+import numpy as np
+import pandas as pd
+
 from projet import config  # noqa: F401  avant tp_utils : config ajoute outils/ au chemin de Python
 import tp_utils as tp
 
@@ -141,6 +144,47 @@ def _verifier_parties(parties):
     for nom, df in parties["val"].items():
         if not df["anomaly"].any():
             raise ValueError(f"L'expérience de validation {nom} n'a plus d'anomalie.")
+
+
+def statistiques(train):
+    """Moyenne et écart-type de chaque capteur, calculés sur l'entraînement SEUL.
+
+    Ils servent ensuite tels quels pour la validation et le test : les calculer sur toutes les données ferait
+    entrer de l'information du test dans le modèle.
+    """
+    tout = pd.concat(train.values())[CAPTEURS]
+    moyenne = tout.mean().to_numpy()
+    # Un capteur constant à l'entraînement aurait un écart-type nul : on évite la division par zéro.
+    ecart = np.maximum(tout.std().to_numpy(), 1e-6)
+    return moyenne, ecart
+
+
+def fenetres(segments, taille, stats, pas=1):
+    """Fenêtres glissantes de `taille` secondes, découpées à l'intérieur de chaque segment, et normalisées.
+
+    La fenêtre qui se termine à l'instant t ne contient que t et le passé : c'est ce dont dispose la surveillance
+    en service, au moment de décider s'il faut alerter. Son étiquette est donc celle de l'instant t.
+
+    Renvoie un dict :
+    - X : (n, taille, 8), les capteurs normalisés avec les statistiques de l'entraînement ;
+    - y : (n,), 1 si l'instant t est anormal ;
+    - segment : (n,), le nom du segment de chaque fenêtre ;
+    - t : (n,), la position de l'instant t dans son segment (en secondes depuis son début).
+    segment et t servent à l'analyse expérience par expérience (délai avant la première alerte).
+    """
+    moyenne, ecart = stats
+    X, y, noms, positions = [], [], [], []
+    for nom, df in segments.items():
+        valeurs = (df[CAPTEURS].to_numpy() - moyenne) / ecart
+        if len(valeurs) < taille:
+            continue  # segment plus court qu'une fenêtre : rien à découper
+        X.append(tp.fenetres_glissantes(valeurs, taille, pas))
+        fins = np.arange(taille - 1, len(valeurs), pas)  # dernier instant de chaque fenêtre
+        y.append(df["anomaly"].to_numpy()[fins])
+        noms.append(np.full(len(fins), nom))
+        positions.append(fins)
+    return {"X": np.concatenate(X).astype(np.float32), "y": np.concatenate(y).astype(int),
+            "segment": np.concatenate(noms), "t": np.concatenate(positions)}
 
 
 if __name__ == "__main__":
