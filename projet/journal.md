@@ -35,3 +35,5 @@ uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_
   graine 0 (`yolo_complet.pt`, modèle du pipeline) est un tirage favorable.
 - (c) crazing varie de 0.42 à 0.56 selon la graine : avec 20 images de validation par classe, un AP par classe est
   bien plus bruité que le mAP global.
+- (d) best.pt est choisi sur la validation puis mesuré sur cette même validation : ces valeurs sont légèrement
+  optimistes. La mesure non biaisée sera celle du test final.

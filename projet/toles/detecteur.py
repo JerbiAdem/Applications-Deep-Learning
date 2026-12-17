@@ -8,6 +8,7 @@ pour vérifier tout le chemin du code, puis supprime ses poids et affiche la syn
 La synthèse seule, sans entraînement :
     uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_graines()"
 """
+import json
 import shutil
 import time
 from pathlib import Path
@@ -32,9 +33,23 @@ def entrainer_yolo(config_yaml: Path, nom: str, epochs: int, imgsz: int, graine:
 
     Si ces poids existent déjà, ils sont renvoyés sans réentraîner (relance en moins de 15 min), sauf avec
     reentrainer=True. fraction < 1 n'entraîne que sur une partie de l'entraînement : réservé aux essais rapides.
+    Chaque poids a sa fiche projet/modeles/<nom>.json (jeu, epochs, imgsz, graine, fraction, poids de départ).
     """
     poids = config.MODELES / f"{nom}.pt"
+    fiche = poids.with_suffix(".json")
+    attendu = {"jeu": Path(config_yaml).parent.name, "epochs": epochs, "imgsz": imgsz, "graine": graine,
+               "fraction": fraction, "poids_depart": config.YOLO_BASE}
     if poids.exists() and not reentrainer:
+        # Réutiliser des poids entraînés avec d'autres paramètres (même nom, autre variante ou autre graine)
+        # ferait mesurer un modèle à la place d'un autre : la fiche le vérifie, comme preparer_yolo pour les jeux.
+        if not fiche.exists():
+            raise ValueError(f"{poids} n'a pas de fiche {fiche.name} : impossible de vérifier comment il a été "
+                             "entraîné. Le réentraîner (reentrainer=True) ou choisir un autre nom.")
+        lue = json.loads(fiche.read_text(encoding="utf-8"))
+        ecarts = {k: (lue.get(k), v) for k, v in attendu.items() if lue.get(k) != v}
+        if ecarts:
+            raise ValueError(f"{poids} existe déjà avec d'autres paramètres (fiche, demandé) : {ecarts}. "
+                             "Choisir un autre nom ou passer reentrainer=True.")
         return poids
 
     modele = tp.charger_yolo(config.YOLO_BASE)
@@ -56,6 +71,7 @@ def entrainer_yolo(config_yaml: Path, nom: str, epochs: int, imgsz: int, graine:
     if taille_mo >= TAILLE_MAX_MO:
         raise ValueError(f"{meilleur} fait {taille_mo:.1f} Mo : trop gros pour être versionné.")
     shutil.copy(meilleur, poids)
+    fiche.write_text(json.dumps(attendu, indent=1), encoding="utf-8")
     return poids
 
 
@@ -113,7 +129,8 @@ if __name__ == "__main__":
                            reentrainer=True, fraction=0.1)
     print(f"Poids : {poids} ({poids.stat().st_size / 1e6:.1f} Mo)")
     afficher(evaluer_yolo_val(poids, yaml, imgsz=320))
-    poids.unlink()  # poids d'essai : à ne jamais versionner
+    poids.unlink()  # poids d'essai et leur fiche : à ne jamais versionner
+    poids.with_suffix(".json").unlink()
     print("Chemin du code vérifié ; poids d'essai supprimés.\n")
     # Rappel des vrais essais, recalculé depuis les JSON versionnés (les chiffres du journal).
     synthese_graines()
