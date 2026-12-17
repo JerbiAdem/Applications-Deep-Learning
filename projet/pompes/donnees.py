@@ -25,12 +25,13 @@ GROUPES = ("valve1", "valve2", "other")
 #   l'ordre du temps, va en validation, la seconde en test. Les deux parties contiennent les mêmes types de panne,
 #   et le test vient toujours après la validation. Résultat : 16 expériences de chaque côté.
 # --------------------------------------------------------------------------------------------------------------
-DEBUTS_TRAIN = ["other_00", "valve1_00"]
-EXP_VAL = (["other_04", "other_05", "other_06", "other_07", "other_08"]                # 8 février
-           + ["other_01"]                                                            # 1er mars
+# Les noms reprennent le fichier SKAB : « other_05 » est other/5.csv, « valve1_00 » est valve1/0.csv.
+DEBUTS_TRAIN = ["other_01", "valve1_00"]
+EXP_VAL = (["other_05", "other_06", "other_07", "other_08", "other_09"]                # 8 février
+           + ["other_02"]                                                            # 1er mars
            + [f"valve1_{i:02d}" for i in range(1, 9)] + ["valve2_00", "valve2_01"])   # 9 mars
-EXP_TEST = (["other_09", "other_10", "other_11", "other_12", "other_13"]               # 8 février
-            + ["other_02", "other_03"]                                               # 1er mars
+EXP_TEST = (["other_10", "other_11", "other_12", "other_13", "other_14"]               # 8 février
+            + ["other_03", "other_04"]                                               # 1er mars
             + [f"valve1_{i:02d}" for i in range(9, 16)] + ["valve2_02", "valve2_03"])  # 9 mars
 
 
@@ -38,10 +39,14 @@ def charger_skab_nomme():
     """Charge SKAB et renvoie (normal, experiences).
 
     normal : le DataFrame anomaly-free, avec une colonne anomaly à 0 pour avoir les mêmes colonnes que le reste.
-    experiences : {nom : DataFrame}, avec des noms comme « valve1_00 », rangés par date de début. Les numéros de
-    tp.charger_skab ne suivent pas le temps (other_00 à other_03 datent du 1er mars, other_04 à other_13 du
-    8 février), d'où le tri.
+    experiences : {nom : DataFrame}, rangés par date de début. Le nom reprend le fichier SKAB d'origine, pour
+    citer les expériences sans se tromper dans le rapport : « valve1_00 » est valve1/0.csv, « other_05 » est
+    other/5.csv. Attention, les fichiers other commencent à 1.csv, alors que valve1 et valve2 commencent à 0.csv.
+    Les numéros des fichiers ne suivent pas le temps (other_01 à other_04 datent du 1er mars, other_05 à other_14
+    du 8 février), d'où le tri.
     Chaque DataFrame garde datetime, les 8 capteurs et anomaly ; changepoint est retiré, car on ne s'en sert pas.
+    datetime et anomaly restent pour le découpage et l'évaluation, mais les modèles ne doivent recevoir que
+    df[CAPTEURS] : sinon ils liraient l'étiquette.
     """
     brut = tp.charger_skab()
     colonnes = ["datetime"] + CAPTEURS + ["anomaly"]
@@ -51,7 +56,8 @@ def charger_skab_nomme():
 
     experiences = {}
     for groupe in GROUPES:
-        for i, df in enumerate(brut[groupe]):
+        premier = 1 if groupe == "other" else 0  # numéro du premier fichier du groupe (other/1.csv, valve1/0.csv)
+        for i, df in enumerate(brut[groupe], start=premier):
             # Deux chiffres dans le nom : l'ordre alphabétique suit alors l'ordre des numéros.
             experiences[f"{groupe}_{i:02d}"] = df[colonnes].reset_index(drop=True)
     experiences = dict(sorted(experiences.items(), key=lambda paire: paire[1]["datetime"].iloc[0]))
@@ -81,7 +87,7 @@ def decouper(avec_test=False):
     l'intérieur de chaque segment, jamais à cheval sur deux enregistrements.
 
     Recouvrements : certains fichiers SKAB partagent des secondes identiques. Les 572 dernières secondes
-    d'anomaly-free sont le début d'other_04 (validation), et other_01 (validation) et other_02 (test) ont
+    d'anomaly-free sont le début d'other_05 (validation), et other_02 (validation) et other_03 (test) ont
     120 secondes en commun. On retire ces instants de l'entraînement s'ils sont en validation ou en test, et de la
     validation s'ils sont en test : aucune seconde n'est dans deux parties, et le test reste entier.
 
