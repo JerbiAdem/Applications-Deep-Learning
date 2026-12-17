@@ -1,7 +1,8 @@
 {
- "methode": "ACP",
- "taille": 10,
- "parametre": 0.95,
- "ap_val": 0.623,
+ "methode": "Isolation Forest",
+ "recalage": 30,
+ "taille": 30,
+ "parametre": 2048,
+ "ap_val": 0.646,
  "graine": 0
 }

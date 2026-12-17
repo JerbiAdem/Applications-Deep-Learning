@@ -7,7 +7,7 @@ Deux méthodes classiques, entraînées sur le fonctionnement normal seul (le d�
 - Isolation Forest : des coupures au hasard isolent vite un point atypique. On l'applique à un résumé de chaque
   fenêtre (moyenne, écart-type et dernière valeur de chaque capteur).
 
-Les hyperparamètres (taille de fenêtre, part de variance, taille des échantillons) se choisissent par l'AP
+Les hyperparamètres (recalage, taille de fenêtre, part de variance, taille des échantillons) se choisissent par l'AP
 (aire sous la courbe précision-rappel) sur les fenêtres de VALIDATION. L'AP compare les scores sans choisir de
 seuil ; le seuil, lui, viendra des coûts (#16). Le test n'est jamais lu ici.
 
@@ -37,6 +37,7 @@ GRAINE = 0
 TAILLES = (10, 30, 60)
 VARIANCES_ACP = (0.90, 0.95, 0.99)    # part de variance gardée par l'ACP
 ECHANTILLONS_IF = (256, 2048)         # nombre de fenêtres tirées pour construire chaque arbre
+RECALAGES = (0, 30)                   # 0 : pas de recalage ; 30 : étalonnage sur les 30 premières s (donnees.recaler)
 
 FICHIER_RETENU = PROJET / "cache" / "pompes_reference.json"
 FICHIER_TABLEAU = PROJET / "sorties" / "pompes_reference_validation.csv"
@@ -90,23 +91,25 @@ def construire(methode, parametre):
 
 def regler(parties):
     """Essaie toute la grille : entraînement sur le normal, AP sur la validation. Renvoie le tableau trié."""
-    stats = donnees.statistiques(parties["train"])  # moyennes et écarts-types de l'entraînement seul
     lignes = []
-    for taille in TAILLES:
-        train = donnees.fenetres(parties["train"], taille, stats)
-        val = donnees.fenetres(parties["val"], taille, stats)
-        grille = [("ACP", v) for v in VARIANCES_ACP] + [("Isolation Forest", e) for e in ECHANTILLONS_IF]
-        for methode, parametre in grille:
-            debut = time.perf_counter()
-            modele = construire(methode, parametre).entrainer(train["X"])
-            ap = average_precision_score(val["y"], modele.scores(val["X"]))
-            lignes.append({"methode": methode, "taille": taille, "parametre": parametre, "ap_val": round(ap, 3),
-                           "secondes": round(time.perf_counter() - debut, 1)})
-            print(f"{methode:<17} fenêtre {taille:>2} s  paramètre {parametre:<5}  AP val {ap:.3f}")
-    # Repère : un score au hasard obtient une AP égale à la part de fenêtres anormales.
-    print(f"Part de fenêtres anormales en validation (AP du hasard) : {val['y'].mean():.3f}")
-    # Tri stable : à AP égale, on garde l'ordre de la grille, donc la fenêtre la plus courte (alerte plus tôt) et
-    # la part de variance la plus faible (modèle plus simple).
+    for recalage in RECALAGES:
+        stats = donnees.statistiques(parties["train"], recalage)  # sur l'entraînement seul
+        for taille in TAILLES:
+            train = donnees.fenetres(parties["train"], taille, stats)
+            val = donnees.fenetres(parties["val"], taille, stats)
+            grille = [("ACP", v) for v in VARIANCES_ACP] + [("Isolation Forest", e) for e in ECHANTILLONS_IF]
+            for methode, parametre in grille:
+                debut = time.perf_counter()
+                modele = construire(methode, parametre).entrainer(train["X"])
+                ap = average_precision_score(val["y"], modele.scores(val["X"]))
+                # part_anormale_val : l'AP qu'obtiendrait un score au hasard (elle dépend de la taille de fenêtre).
+                lignes.append({"methode": methode, "recalage": recalage, "taille": taille, "parametre": parametre,
+                               "ap_val": round(ap, 3), "part_anormale_val": round(val["y"].mean(), 3),
+                               "secondes": round(time.perf_counter() - debut, 1)})
+                print(f"{methode:<17} recalage {recalage:>2} s  fenêtre {taille:>2} s  paramètre {parametre:<5}"
+                      f"  AP val {ap:.3f}")
+    # Tri stable : à AP égale, on garde l'ordre de la grille, donc sans recalage (plus simple), la fenêtre la plus
+    # courte (alerte plus tôt) et la part de variance la plus faible (modèle plus simple).
     return pd.DataFrame(lignes).sort_values("ap_val", ascending=False, kind="stable", ignore_index=True)
 
 
@@ -116,9 +119,13 @@ def charger_retenue():
 
 
 def entrainer_retenue(parties):
-    """Entraîne la configuration retenue sur l'entraînement. Renvoie (modele, stats, taille)."""
+    """Entraîne la configuration retenue sur l'entraînement. Renvoie (modele, stats, taille).
+
+    stats contient aussi le recalage : donnees.fenetres(segments, taille, stats) prépare n'importe quelle partie
+    exactement comme l'entraînement.
+    """
     retenue = charger_retenue()
-    stats = donnees.statistiques(parties["train"])
+    stats = donnees.statistiques(parties["train"], retenue["recalage"])
     train = donnees.fenetres(parties["train"], retenue["taille"], stats)
     modele = construire(retenue["methode"], retenue["parametre"]).entrainer(train["X"])
     return modele, stats, retenue["taille"]
@@ -131,7 +138,8 @@ if __name__ == "__main__":
     tableau.to_csv(FICHIER_TABLEAU, index=False)
 
     meilleure = tableau.iloc[0]
-    retenue = {"methode": meilleure["methode"], "taille": int(meilleure["taille"]),
+    retenue = {"methode": meilleure["methode"], "recalage": int(meilleure["recalage"]),
+               "taille": int(meilleure["taille"]),
                "parametre": float(meilleure["parametre"]) if meilleure["methode"] == "ACP"
                else int(meilleure["parametre"]),
                "ap_val": float(meilleure["ap_val"]), "graine": GRAINE}
