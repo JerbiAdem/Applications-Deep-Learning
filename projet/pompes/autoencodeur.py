@@ -12,14 +12,14 @@ Deux architectures :
   de ce résumé. Il voit l'enchaînement dans le temps de toute la fenêtre.
 
 Réglage : architecture, taille de fenêtre et recalage (donnees.recaler) choisis par l'AP sur les fenêtres de
-VALIDATION, comme pour la référence. Le test n'est jamais lu ici.
+VALIDATION, sur les mêmes instants que la référence (reference.DEBUT_EVALUATION) : les AP des deux fichiers se
+comparent directement. Le test n'est jamais lu ici.
 
 Lancer `uv run python -m projet.pompes.autoencodeur` refait le réglage (quelques minutes sur CPU), sauvegarde les
 poids retenus dans projet/modeles/ et la configuration dans projet/cache/pompes_autoencodeur.json.
 """
 import json
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -27,19 +27,20 @@ import torch
 from sklearn.metrics import average_precision_score
 from torch import nn
 
+from projet import config
 from projet.pompes import donnees
-import tp_utils as tp  # importé après projet.pompes.donnees, qui rend outils/ accessible
+from projet.pompes.reference import DEBUT_EVALUATION
+import tp_utils as tp  # importé après projet, dont config.py rend outils/ accessible
 
-# Dossier projet/ (à remplacer par config.PROJET une fois la PR #25 d'Adem fusionnée).
-PROJET = Path(__file__).resolve().parents[1]
-FICHIER_RETENU = PROJET / "cache" / "pompes_autoencodeur.json"
-FICHIER_POIDS = PROJET / "modeles" / "pompes_autoencodeur.pt"
-FICHIER_TABLEAU = PROJET / "sorties" / "pompes_autoencodeur_validation.csv"
+FICHIER_RETENU = config.CACHE / "pompes_autoencodeur.json"
+FICHIER_POIDS = config.MODELES / "pompes_autoencodeur.pt"
+FICHIER_TABLEAU = config.SORTIES / "pompes_autoencodeur_validation.csv"
 
-GRAINE = 0  # fixée avant tout résultat, jamais changée ensuite
 EPOQUES = 30
-# Grille essayée. Les tailles sont des multiples de 4, car la Conv1D divise puis remultiplie la longueur par 4.
-GRILLE = [("Conv1D", 16), ("Conv1D", 32), ("Conv1D", 64), ("LSTM", 16), ("LSTM", 32)]
+# Grille essayée. Les tailles sont des multiples de 4, car la Conv1D divise puis remultiplie la longueur par 4. La
+# plus longue (60 s) est aussi celle de la référence : toutes les fenêtres existent aux instants évalués.
+GRILLE = [("Conv1D", 16), ("Conv1D", 32), ("Conv1D", 60), ("LSTM", 16), ("LSTM", 32)]
+assert max(taille for _, taille in GRILLE) <= DEBUT_EVALUATION + 1
 RECALAGES = (0, 30)  # 0 : pas de recalage ; 30 : étalonnage sur les 30 premières secondes de chaque essai
 
 
@@ -80,7 +81,7 @@ class AutoencodeurLSTM(nn.Module):
 
 def construire(architecture):
     """Crée un modèle neuf. La graine est fixée juste avant : les poids initiaux en dépendent."""
-    tp.fixer_graine(GRAINE)
+    tp.fixer_graine(config.POMPES_GRAINE)
     canaux = len(donnees.CAPTEURS)
     return AutoencodeurConv(canaux) if architecture == "Conv1D" else AutoencodeurLSTM(canaux)
 
@@ -104,15 +105,17 @@ def regler(parties):
         stats = donnees.statistiques(parties["train"], recalage)  # sur l'entraînement seul
         train = donnees.fenetres(parties["train"], taille, stats)
         val = donnees.fenetres(parties["val"], taille, stats)
+        communs = val["t"] >= DEBUT_EVALUATION  # mêmes instants que la référence, pour toutes les tailles
+        y = val["y"][communs]
         debut = time.perf_counter()
         modele, pertes = tp.entrainer_autoencodeur(construire(architecture), train["X"], epoques=EPOQUES)
-        ap = average_precision_score(val["y"], scores(modele, val["X"]))
+        ap = average_precision_score(y, scores(modele, val["X"][communs]))
         modeles[(architecture, taille, recalage)] = (modele, pertes)
         lignes.append({"architecture": architecture, "recalage": recalage, "taille": taille, "ap_val": round(ap, 3),
-                       "perte_finale_train": round(pertes[-1], 4), "part_anormale_val": round(val["y"].mean(), 3),
+                       "perte_finale_train": round(pertes[-1], 4), "part_anormale_val": round(y.mean(), 3),
                        "secondes": round(time.perf_counter() - debut)})
         print(f"{architecture:<7} recalage {recalage:>2} s  fenêtre {taille:>2} s  perte train {pertes[-1]:.4f}  AP val {ap:.3f}"
-              f"  ({lignes[-1]['secondes']} s)")
+              f"  (hasard {y.mean():.3f}, {lignes[-1]['secondes']} s)")
     # Tri stable : à AP égale, on garde l'ordre de la grille (sans recalage, Conv1D, fenêtre la plus courte).
     tableau = pd.DataFrame(lignes).sort_values("ap_val", ascending=False, kind="stable", ignore_index=True)
     return tableau, modeles
@@ -153,7 +156,7 @@ if __name__ == "__main__":
     meilleure = tableau.iloc[0]
     cle = (meilleure["architecture"], int(meilleure["taille"]), int(meilleure["recalage"]))
     retenue = {"architecture": cle[0], "taille": cle[1], "recalage": cle[2], "epoques": EPOQUES, "ap_val": float(meilleure["ap_val"]),
-               "graine": GRAINE}
+               "graine": config.POMPES_GRAINE}
     sauvegarder(*modeles[cle], retenue)
     print("\nClassement sur la validation :")
     print(tableau.to_string(index=False))
