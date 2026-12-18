@@ -1,0 +1,8 @@
+{
+ "architecture": "Conv1D",
+ "taille": 32,
+ "recalage": 30,
+ "epoques": 30,
+ "ap_val": 0.644,
+ "graine": 0
+}

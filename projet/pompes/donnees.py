@@ -146,17 +146,38 @@ def _verifier_parties(parties):
             raise ValueError(f"L'expérience de validation {nom} n'a plus d'anomalie.")
 
 
-def statistiques(train):
-    """Moyenne et écart-type de chaque capteur, calculés sur l'entraînement SEUL.
+def recaler(segments, secondes):
+    """Retire à chaque segment la moyenne de ses `secondes` premières secondes, capteur par capteur.
+
+    Pourquoi : le 9 mars, la pompe tourne à un autre régime que le 8 février (accéléromètres, courant et débit
+    autour de -3,3 écarts-types) et la température baisse tout au long de la journée. Sans recalage, toute la
+    journée du 9 mars paraît anormale. En service, cela revient à étalonner le capteur au démarrage de chaque
+    essai, avant de surveiller : c'est causal, on n'utilise que le passé.
+    Hypothèse : chaque essai commence en fonctionnement normal. Dans SKAB, la première anomalie arrive au plus tôt
+    104 s après le début (other_02, fichier other/2.csv), donc 30 s d'étalonnage restent dans la partie normale.
+    secondes=0 : pas de recalage.
+    """
+    if not secondes:
+        return segments
+    recales = {}
+    for nom, df in segments.items():
+        df = df.copy()
+        df[CAPTEURS] = df[CAPTEURS] - df[CAPTEURS].iloc[:secondes].mean()
+        recales[nom] = df
+    return recales
+
+
+def statistiques(train, recalage=0):
+    """Moyenne et écart-type de chaque capteur, calculés sur l'entraînement SEUL (après recalage éventuel).
 
     Ils servent ensuite tels quels pour la validation et le test : les calculer sur toutes les données ferait
-    entrer de l'information du test dans le modèle.
+    entrer de l'information du test dans le modèle. Le dict renvoyé garde aussi la durée de recalage, pour que
+    fenetres() applique exactement la même préparation à toutes les parties.
     """
-    tout = pd.concat(train.values())[CAPTEURS]
-    moyenne = tout.mean().to_numpy()
+    tout = pd.concat(recaler(train, recalage).values())[CAPTEURS]
     # Un capteur constant à l'entraînement aurait un écart-type nul : on évite la division par zéro.
-    ecart = np.maximum(tout.std().to_numpy(), 1e-6)
-    return moyenne, ecart
+    return {"moyenne": tout.mean().to_numpy(), "ecart": np.maximum(tout.std().to_numpy(), 1e-6),
+            "recalage": recalage}
 
 
 def fenetres(segments, taille, stats, pas=1):
@@ -166,16 +187,15 @@ def fenetres(segments, taille, stats, pas=1):
     en service, au moment de décider s'il faut alerter. Son étiquette est donc celle de l'instant t.
 
     Renvoie un dict :
-    - X : (n, taille, 8), les capteurs normalisés avec les statistiques de l'entraînement ;
+    - X : (n, taille, 8), les capteurs recalés puis normalisés avec les statistiques de l'entraînement ;
     - y : (n,), 1 si l'instant t est anormal ;
     - segment : (n,), le nom du segment de chaque fenêtre ;
     - t : (n,), la position de l'instant t dans son segment (en secondes depuis son début).
     segment et t servent à l'analyse expérience par expérience (délai avant la première alerte).
     """
-    moyenne, ecart = stats
     X, y, noms, positions = [], [], [], []
-    for nom, df in segments.items():
-        valeurs = (df[CAPTEURS].to_numpy() - moyenne) / ecart
+    for nom, df in recaler(segments, stats["recalage"]).items():
+        valeurs = (df[CAPTEURS].to_numpy() - stats["moyenne"]) / stats["ecart"]
         if len(valeurs) < taille:
             continue  # segment plus court qu'une fenêtre : rien à découper
         X.append(tp.fenetres_glissantes(valeurs, taille, pas))
