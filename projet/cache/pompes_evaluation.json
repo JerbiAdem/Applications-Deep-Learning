@@ -1,0 +1,130 @@
+{
+ "couts": {
+  "panne": 10000,
+  "fausse_alerte": 200
+ },
+ "k_grille": [
+  1,
+  3,
+  5,
+  10,
+  20
+ ],
+ "fusion_s": 60,
+ "choix": {
+  "Référence": {
+   "seuil": 0.5651767382369247,
+   "k": 1,
+   "cout": 24000,
+   "manquees": 2,
+   "episodes": 16,
+   "fausses_alertes": 20,
+   "fausses_par_heure": 6.911778823077662,
+   "delai_median": 57.5,
+   "delai_max": 311
+  },
+  "Autoencodeur": {
+   "seuil": 0.19892460528436726,
+   "k": 20,
+   "cout": 32800,
+   "manquees": 3,
+   "episodes": 16,
+   "fausses_alertes": 14,
+   "fausses_par_heure": 4.838245176154364,
+   "delai_median": 81,
+   "delai_max": 317
+  }
+ },
+ "retenu": "Référence",
+ "sensibilite": {
+  "Référence, rapport 10": {
+   "seuil": 0.5651767382369247,
+   "k": 1,
+   "cout": 8000,
+   "manquees": 2,
+   "episodes": 16,
+   "fausses_alertes": 20,
+   "fausses_par_heure": 6.911778823077662,
+   "delai_median": 57.5,
+   "delai_max": 311
+  },
+  "Autoencodeur, rapport 10": {
+   "seuil": 0.19892460528436726,
+   "k": 20,
+   "cout": 8800,
+   "manquees": 3,
+   "episodes": 16,
+   "fausses_alertes": 14,
+   "fausses_par_heure": 4.838245176154364,
+   "delai_median": 81,
+   "delai_max": 317
+  },
+  "Référence, rapport 50": {
+   "seuil": 0.5651767382369247,
+   "k": 1,
+   "cout": 24000,
+   "manquees": 2,
+   "episodes": 16,
+   "fausses_alertes": 20,
+   "fausses_par_heure": 6.911778823077662,
+   "delai_median": 57.5,
+   "delai_max": 311
+  },
+  "Autoencodeur, rapport 50": {
+   "seuil": 0.19892460528436726,
+   "k": 20,
+   "cout": 32800,
+   "manquees": 3,
+   "episodes": 16,
+   "fausses_alertes": 14,
+   "fausses_par_heure": 4.838245176154364,
+   "delai_median": 81,
+   "delai_max": 317
+  },
+  "Référence, rapport 200": {
+   "seuil": 0.5651767382369247,
+   "k": 1,
+   "cout": 84000,
+   "manquees": 2,
+   "episodes": 16,
+   "fausses_alertes": 20,
+   "fausses_par_heure": 6.911778823077662,
+   "delai_median": 57.5,
+   "delai_max": 311
+  },
+  "Autoencodeur, rapport 200": {
+   "seuil": 0.19892460528436726,
+   "k": 20,
+   "cout": 122800,
+   "manquees": 3,
+   "episodes": 16,
+   "fausses_alertes": 14,
+   "fausses_par_heure": 4.838245176154364,
+   "delai_median": 81,
+   "delai_max": 317
+  }
+ },
+ "graines_autoencodeur": [
+  {
+   "graine": 0,
+   "ap_val": 0.644,
+   "cout_val": 32800,
+   "manquees": 3,
+   "fausses_alertes": 14
+  },
+  {
+   "graine": 1,
+   "ap_val": 0.637,
+   "cout_val": 43400,
+   "manquees": 4,
+   "fausses_alertes": 17
+  },
+  {
+   "graine": 2,
+   "ap_val": 0.645,
+   "cout_val": 42200,
+   "manquees": 4,
+   "fausses_alertes": 11
+  }
+ ]
+}
