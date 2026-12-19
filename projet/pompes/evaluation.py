@@ -8,11 +8,16 @@ des ÉVÉNEMENTS :
   les pics isolés, au prix de k - 1 secondes de retard ;
 - une alerte est une suite de secondes en alerte ; elle se juge au moment où elle SE DÉCLENCHE, seul moment où
   l'on appelle un technicien ;
-- une anomalie est vue si une alerte se déclenche pendant l'épisode ; son délai est le temps entre le début de
-  l'épisode et ce déclenchement. Une alerte déjà allumée avant l'anomalie ne compte pas comme détection : sinon,
-  alerter en permanence « verrait » toutes les anomalies sans aucun déclenchement en fonctionnement normal ;
+- une anomalie est vue si une alerte se déclenche pendant l'épisode, ou au plus ANTICIPATION secondes avant son
+  début étiqueté (l'étiquette est imprécise de quelques secondes) ; son délai est le temps entre le début de
+  l'épisode et ce déclenchement (négatif si l'alerte est en avance). Pas plus de 10 s : dans SKAB, l'anomalie est
+  provoquée à un instant donné, rien ne peut l'annoncer une minute avant ; avec 60 s, la grille choisit un seuil
+  plus bas dont les alertes aléatoires tombent dans la fenêtre (voir journal.md, notes du 19/12). Une alerte
+  déclenchée plus tôt ne compte pas comme détection : sinon, alerter en permanence « verrait » toutes les
+  anomalies sans aucun déclenchement en fonctionnement normal ;
 - une fausse alerte est une alerte qui se déclenche en fonctionnement normal, sauf si elle suit de moins de FUSION
-  secondes la fin de l'alerte précédente (le technicien est encore sur place : pas de nouveau déplacement).
+  secondes la fin de l'alerte précédente (le technicien est encore sur place : pas de nouveau déplacement) ou si
+  elle compte comme détection en avance.
 Coût = POMPES_COUT_PANNE × anomalies manquées + POMPES_COUT_FAUSSE_ALERTE × fausses alertes (config.py). On ne
 peut pas passer par couts.seuil_cout_minimal, qui compte des exemples (ici des secondes) : une anomalie de 400 s
 y vaudrait 400 pannes. On en garde la convention (score élevé = anomalie, alerte si score >= seuil) et la règle
@@ -39,6 +44,7 @@ import tp_utils as tp  # importé après projet, dont config.py rend outils/ acc
 
 K_GRILLE = (1, 3, 5, 10, 20)   # nombre de fenêtres consécutives au-dessus du seuil avant d'alerter
 FUSION = 60                    # deux alertes à moins de 60 s d'écart = une seule intervention
+ANTICIPATION = 10              # une alerte au plus 10 s avant le début étiqueté d'une anomalie la détecte
 N_SEUILS = 1000                # seuils essayés : quantiles des scores de validation
 GRAINES = (0, 1, 2)            # dispersion de l'autoencodeur retenu (la graine 0 est celle du modèle versionné)
 RAPPORTS = (10, 50, 200)       # sensibilité : panne non vue = 10, 50 ou 200 interventions inutiles
@@ -76,17 +82,19 @@ def analyser_experience(t, score, y, seuil, k):
     """Épisodes vus ou manqués, délais, fausses alertes d'une expérience."""
     episodes = suites(y == 1)
     declenchements = suites(alertes(score, seuil, k))
+    delais, detections = [], set()
+    for a, b in episodes:
+        dans = [d for d, _ in declenchements if a <= d <= b or (d < a and t[a] - t[d] <= ANTICIPATION)]
+        delais.append(int(t[dans[0]] - t[a]) if dans else None)
+        detections.update(dans[:1])
     fausses, apres, fin_precedente = 0, 0, None
     debut_anomalie = episodes[0][0] if episodes else len(y)
     for d, f in declenchements:
-        if y[d] == 0 and (fin_precedente is None or t[d] - t[fin_precedente] > FUSION):
+        if (y[d] == 0 and d not in detections
+                and (fin_precedente is None or t[d] - t[fin_precedente] > FUSION)):
             fausses += 1
             apres += d > debut_anomalie  # après l'anomalie : retour au régime normal, plus difficile à juger
         fin_precedente = f
-    delais = []
-    for a, b in episodes:
-        dans = [d for d, _ in declenchements if a <= d <= b]
-        delais.append(int(t[dans[0]] - t[a]) if dans else None)
     return {"episodes": len(episodes), "manquees": delais.count(None), "delais": [x for x in delais if x is not None],
             "fausses_alertes": fausses, "fausses_apres": apres, "heures_normales": float((y == 0).sum() / 3600)}
 
@@ -168,7 +176,7 @@ def main(refaire_graines=False):
     parties = donnees.decouper()  # entraînement et validation seulement
     ancien = json.loads(FICHIER.read_text(encoding="utf-8")) if FICHIER.exists() else {}
     cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
-    print(f"Coûts (config.py) : panne non vue {cp} €, intervention inutile {cf} € (rapport {cp // cf}).")
+    print(f"Coûts (config.py) : panne non vue {cp} €, intervention inutile {cf} € (rapport {cp / cf:.0f}).")
     print(f"Validation : {len(parties['val'])} expériences, instants à partir de "
           f"{reference.DEBUT_EVALUATION} s.\n")
 
@@ -206,6 +214,7 @@ def main(refaire_graines=False):
 
     FICHIER.write_text(json.dumps({
         "couts": {"panne": cp, "fausse_alerte": cf}, "k_grille": K_GRILLE, "fusion_s": FUSION,
+        "anticipation_s": ANTICIPATION, "cout_sans_alerte": len(parties["val"]) * cp,
         "choix": choix, "retenu": retenu, "sensibilite": sensibilite, "graines_autoencodeur": graines},
         indent=1, ensure_ascii=False), encoding="utf-8")
 
