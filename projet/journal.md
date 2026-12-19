@@ -10,6 +10,9 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   par classe, un écart de 0,01-0,02 est du bruit. Ce réglage unique servira à tous les entraînements YOLO du
   projet, référence complète comprise. L'essai B (640 px) n'est pas lancé : le budget GPU va aux défauts rares
   (environ 12 entraînements conditions × graines).
+- **Défauts rares, choix de la solution (19/12/2026, écrite après les 9 entraînements et avant toute mesure sur
+  la validation)** : solution retenue = meilleure AP scratches moyenne (3 graines, validation). Si l'écart avec la
+  suivante est inférieur à un écart-type, on retient la plus simple dans l'ordre surech < augm < copypaste.
 
 ## Expériences
 
