@@ -27,8 +27,9 @@ Seuil et k sont choisis sur la VALIDATION, pour chacun des deux modèles retenus
 les instants communs à toutes les tailles de fenêtre (reference.DEBUT_EVALUATION). Le test n'est jamais lu ici :
 test_final.py appliquera tel quel le choix écrit dans projet/cache/pompes_evaluation.json.
 
-Lancer `uv run python -m projet.pompes.evaluation` : quelques secondes avec le cache. `--graines` réentraîne en
-plus l'autoencodeur retenu sur 3 graines (environ 2 minutes sur CPU) pour mesurer sa dispersion.
+Lancer `uv run python -m projet.pompes.evaluation` refait le choix (quelques minutes). `--graines` réentraîne en
+plus l'autoencodeur retenu sur 3 graines (quelques minutes de plus sur CPU) pour mesurer sa dispersion. run.py,
+lui, ne refait pas le choix : il l'applique tel quel à la validation (verifier_cache), sauf avec --reentrainer.
 """
 import json
 import statistics
@@ -138,11 +139,20 @@ def tableau_experiences(par_exp, seuil, k):
 # ==========================================================================
 # 3. Les deux modèles retenus, et la dispersion de l'autoencodeur
 # ==========================================================================
-def modeles_retenus(parties):
+def charger_modele(nom, parties, reentrainer=False):
+    """(modele, stats, taille, fonction de score) du modèle retenu « Référence » ou « Autoencodeur ».
+
+    La référence (Isolation Forest, graine fixée) se réentraîne en quelques secondes : elle l'est à chaque fois.
+    L'autoencodeur est rechargé depuis ses poids versionnés, sauf avec reentrainer=True.
+    """
+    if nom == "Référence":
+        return (*reference.entrainer_retenue(parties), lambda m, X: m.scores(X))
+    return (*autoencodeur.charger_retenu(parties, reentrainer), autoencodeur.scores)
+
+
+def modeles_retenus(parties, reentrainer=False):
     """{nom : (modele, stats, taille, fonction de score)} pour la référence et l'autoencodeur retenus."""
-    ref = reference.entrainer_retenue(parties)
-    ae = autoencodeur.charger_retenu(parties)
-    return {"Référence": (*ref, lambda m, X: m.scores(X)), "Autoencodeur": (*ae, autoencodeur.scores)}
+    return {nom: charger_modele(nom, parties, reentrainer) for nom in ("Référence", "Autoencodeur")}
 
 
 def graines_autoencodeur(parties):
@@ -166,13 +176,45 @@ def graines_autoencodeur(parties):
     return resultats
 
 
+def appliquer(parties, partie, reentrainer=False):
+    """Applique TEL QUEL le choix écrit dans FICHIER (modèle, seuil, k) à une partie, sans rien re-régler.
+
+    partie = "val" pour vérifier que le cache redonne les chiffres du réglage (run.py), "test" pour test_final.py,
+    seul à lire le test (parties = donnees.decouper(avec_test=True)). Renvoie (nom du modèle, bilan, tableau
+    expérience par expérience).
+    """
+    sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
+    cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
+    if sauve["couts"] != {"panne": cp, "fausse_alerte": cf}:
+        raise ValueError(f"Les coûts de config.py ({cp} €, {cf} €) ne sont plus ceux du choix enregistré "
+                         f"{sauve['couts']} : relancer `uv run python -m projet.pompes.evaluation` sur la validation.")
+    nom = sauve["retenu"]
+    seuil, k = sauve["choix"][nom]["seuil"], sauve["choix"][nom]["k"]
+    par_exp = scores_par_experience(parties[partie], *charger_modele(nom, parties, reentrainer))
+    return nom, bilan(par_exp, seuil, k, cp, cf), tableau_experiences(par_exp, seuil, k)
+
+
+def verifier_cache(reentrainer=False):
+    """Validation avec le choix enregistré : doit redonner exactement le coût du réglage. Écrit le tableau CSV."""
+    parties = donnees.decouper()  # entraînement et validation seulement
+    sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
+    nom, resultat, tableau = appliquer(parties, "val", reentrainer)
+    afficher_choix(nom, resultat)
+    print(tableau.to_string(index=False))
+    tableau.to_csv(config.SORTIES / "pompes_validation.csv", index=False)
+    if resultat["cout"] != sauve["choix"][nom]["cout"]:
+        raise ValueError(f"Le choix enregistré donne {resultat['cout']} € sur la validation au lieu de "
+                         f"{sauve['choix'][nom]['cout']} € : modèle ou cache incohérent.")
+    return resultat
+
+
 def afficher_choix(nom, c):
     print(f"  {nom:<13} seuil {c['seuil']:.4g}, k = {c['k']:>2} : coût {c['cout']:>6} €  |  "
           f"{c['manquees']} / {c['episodes']} anomalies manquées, {c['fausses_alertes']} fausses alertes "
           f"({c['fausses_par_heure']:.2f} / h), délai médian {c['delai_median']} s (max {c['delai_max']} s)")
 
 
-def main(refaire_graines=False):
+def main(refaire_graines=False, reentrainer=False):
     parties = donnees.decouper()  # entraînement et validation seulement
     ancien = json.loads(FICHIER.read_text(encoding="utf-8")) if FICHIER.exists() else {}
     cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
@@ -182,7 +224,7 @@ def main(refaire_graines=False):
 
     print("1. Seuil et k au coût minimal sur la validation :")
     scores, choix = {}, {}
-    for nom, (modele, stats, taille, f) in modeles_retenus(parties).items():
+    for nom, (modele, stats, taille, f) in modeles_retenus(parties, reentrainer).items():
         scores[nom] = scores_par_experience(parties["val"], modele, stats, taille, f)
         choix[nom] = regler(scores[nom])
         afficher_choix(nom, choix[nom])
