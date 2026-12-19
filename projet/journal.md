@@ -367,3 +367,7 @@ cache, les prédictions YOLO sont relues de rares_svm.json) ; `--recalculer` ref
   graine, et applique les 9 YOLO, sans rien régler. Vérifié sur la validation : deux appels donnent exactement
   les mêmes prédictions et redonnent les mesures ci-dessus (76 s pour 120 images : descripteurs recalculés
   18.6 s, environ 7 s par YOLO chargé).
+- (g) Coûts : NEU-DET n'ayant aucune tôle saine, une scratches mal classée reste écartée : c'est une confusion
+  (TOLES_COUT_CONFUSION, 50 €), pas un défaut livré. Les 2 000 € du défaut rare livré (RARES_COUT_DEFAUT_LIVRE)
+  ne s'appliquent que si aucune boîte n'est posée sur la tôle. Les erreurs mesurées ici (scratches prises pour
+  inclusion) coûtent donc 50 € chacune, pas 2 000 €.
