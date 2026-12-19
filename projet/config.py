@@ -77,8 +77,28 @@ YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
 ESSAIS_YOLO = CACHE / "essais_yolo"
 
 # --------------------------------------------------------------------------
+# Référence sans deep learning des tôles (toles/reference_svm.py)
+# --------------------------------------------------------------------------
+# Descripteurs HOG / LBP / GLCM de l'entraînement et de la validation (jamais du test : seul test_final.py le lit).
+REF_DESCRIPTEURS = CACHE / "reference_descripteurs.npz"
+# Grilles de réglage (SVM, localisation, seuil de YOLO) et réglages retenus sur la validation.
+REF_REGLAGES = CACHE / "reference_svm.json"
+# Graine du SVM : SVC sans probability=True est déterministe, elle n'est là que par prudence.
+REF_GRAINE = 0
+
+# --------------------------------------------------------------------------
 # Pompes SKAB (pompes/)
 # --------------------------------------------------------------------------
 # Graine des modèles des pompes (Isolation Forest, autoencodeurs), fixée avant tout résultat et jamais changée
 # ensuite. Le découpage SKAB, lui, n'a pas de hasard : il est écrit à la main dans pompes/donnees.py.
 POMPES_GRAINE = 0
+# Coûts des pompes, comptés par ÉVÉNEMENT (et non par seconde : une anomalie dure 6 à 7 minutes dans SKAB, la
+# compter seconde par seconde la ferait valoir 400 pannes). Valeurs de la proposition du groupe, à confirmer (#1).
+# - Panne non vue : une anomalie entière passe sans alerte. La pompe finit par casser : réparation ou remplacement,
+#   arrêt de la ligne qu'elle alimente, intervention en urgence. Ordre de grandeur retenu : 10 000 €.
+# - Intervention inutile : une alerte en fonctionnement normal. Un technicien se déplace, contrôle la pompe (environ
+#   1 h, arrêt court compris) et ne trouve rien. Ordre de grandeur retenu : 300 €.
+# Le rapport (environ 33) est ce qui compte pour le seuil ; evaluation.py montre aussi ce que donneraient 10, 50
+# et 200.
+POMPES_COUT_PANNE = 10_000
+POMPES_COUT_FAUSSE_ALERTE = 300
