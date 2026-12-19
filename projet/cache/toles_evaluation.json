@@ -1,0 +1,544 @@
+{
+ "couts": {
+  "defaut_livre": 500,
+  "fausse_alerte": 5,
+  "confusion": 50
+ },
+ "n_images_val": 120,
+ "yolo": {
+  "yolo_complet": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 2,
+    "fausses_zones": 100,
+    "confusions_tout_type": 1,
+    "cout_total": 600.0,
+    "cout_par_tole": 5.0,
+    "n_toles": 120,
+    "seuil": 0.23300699889659882,
+    "n_seuils_essayes": 2154
+   },
+   "classification": {
+    "accuracy": 0.9833333333333333,
+    "accuracy_tout_type": 0.9916666666666667,
+    "rappel_par_classe": {
+     "crazing": 1.0,
+     "inclusion": 0.95,
+     "patches": 1.0,
+     "pitted_surface": 0.95,
+     "rolled-in_scale": 1.0,
+     "scratches": 1.0
+    },
+    "matrice": [
+     [
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      19,
+      0,
+      0,
+      0,
+      1,
+      0
+     ],
+     [
+      0,
+      0,
+      20,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1,
+      19,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      20,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      20,
+      0
+     ]
+    ]
+   }
+  },
+  "yolo_complet_g1": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 4,
+    "fausses_zones": 100,
+    "confusions_tout_type": 2,
+    "cout_total": 700.0,
+    "cout_par_tole": 5.833333333333333,
+    "n_toles": 120,
+    "seuil": 0.24655361473560333,
+    "n_seuils_essayes": 1847
+   },
+   "classification": {
+    "accuracy": 0.9666666666666667,
+    "accuracy_tout_type": 0.9833333333333333,
+    "rappel_par_classe": {
+     "crazing": 1.0,
+     "inclusion": 0.9,
+     "patches": 0.95,
+     "pitted_surface": 0.95,
+     "rolled-in_scale": 1.0,
+     "scratches": 1.0
+    },
+    "matrice": [
+     [
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      18,
+      0,
+      0,
+      2,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      19,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      1,
+      19,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      20,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      20,
+      0
+     ]
+    ]
+   }
+  },
+  "yolo_complet_g2": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 5,
+    "fausses_zones": 144,
+    "confusions_tout_type": 4,
+    "cout_total": 970.0,
+    "cout_par_tole": 8.083333333333334,
+    "n_toles": 120,
+    "seuil": 0.1814246028661728,
+    "n_seuils_essayes": 2486
+   },
+   "classification": {
+    "accuracy": 0.9583333333333334,
+    "accuracy_tout_type": 0.9666666666666667,
+    "rappel_par_classe": {
+     "crazing": 1.0,
+     "inclusion": 0.9,
+     "patches": 1.0,
+     "pitted_surface": 0.85,
+     "rolled-in_scale": 1.0,
+     "scratches": 1.0
+    },
+    "matrice": [
+     [
+      20,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      18,
+      0,
+      0,
+      2,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      20,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      3,
+      17,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      20,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      20,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ "hybride": {
+  "yolo_complet": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 1,
+    "fausses_zones": 100,
+    "confusions_tout_type": 1,
+    "cout_total": 550.0,
+    "cout_par_tole": 4.583333333333333,
+    "n_toles": 120,
+    "seuil": 0.23300699889659882,
+    "n_seuils_essayes": 2154
+   }
+  },
+  "yolo_complet_g1": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 1,
+    "fausses_zones": 100,
+    "confusions_tout_type": 1,
+    "cout_total": 550.0,
+    "cout_par_tole": 4.583333333333333,
+    "n_toles": 120,
+    "seuil": 0.24655361473560333,
+    "n_seuils_essayes": 1847
+   }
+  },
+  "yolo_complet_g2": {
+   "seuil": {
+    "toles_manquees": 0,
+    "confusions": 1,
+    "fausses_zones": 144,
+    "confusions_tout_type": 1,
+    "cout_total": 770.0,
+    "cout_par_tole": 6.416666666666667,
+    "n_toles": 120,
+    "seuil": 0.1814246028661728,
+    "n_seuils_essayes": 2486
+   }
+  }
+ },
+ "reference": {
+  "cout": {
+   "toles_manquees": 2,
+   "confusions": 1,
+   "fausses_zones": 145,
+   "confusions_tout_type": 1,
+   "cout_total": 1775.0,
+   "cout_par_tole": 14.791666666666666,
+   "n_toles": 120
+  },
+  "classification_svm": {
+   "accuracy": 0.9916666666666667,
+   "accuracy_tout_type": 0.9916666666666667,
+   "rappel_par_classe": {
+    "crazing": 1.0,
+    "inclusion": 1.0,
+    "patches": 1.0,
+    "pitted_surface": 1.0,
+    "rolled-in_scale": 1.0,
+    "scratches": 0.95
+   },
+   "matrice": [
+    [
+     20,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     20,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     20,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     20,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     20,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     0,
+     19,
+     0
+    ]
+   ]
+  }
+ },
+ "toles_plusieurs_types": [
+  "patches_188",
+  "patches_249",
+  "pitted_surface_261",
+  "scratches_118",
+  "scratches_210",
+  "scratches_229",
+  "scratches_230"
+ ],
+ "sensibilite": [
+  {
+   "couts": [
+    500,
+    2,
+    50
+   ],
+   "seuils_yolo": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "seuils_hybride": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "cout_moyen": {
+    "YOLO": 412.6666666666667,
+    "hybride": 279.3333333333333,
+    "r\u00e9f\u00e9rence": 1340.0
+   },
+   "manquees_yolo": [
+    0,
+    0,
+    0
+   ],
+   "classement": [
+    "hybride",
+    "YOLO",
+    "r\u00e9f\u00e9rence"
+   ]
+  },
+  {
+   "couts": [
+    500,
+    5,
+    50
+   ],
+   "seuils_yolo": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "seuils_hybride": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "cout_moyen": {
+    "YOLO": 756.6666666666666,
+    "hybride": 623.3333333333334,
+    "r\u00e9f\u00e9rence": 1775.0
+   },
+   "manquees_yolo": [
+    0,
+    0,
+    0
+   ],
+   "classement": [
+    "hybride",
+    "YOLO",
+    "r\u00e9f\u00e9rence"
+   ]
+  },
+  {
+   "couts": [
+    500,
+    20,
+    50
+   ],
+   "seuils_yolo": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.27902036905288696
+   ],
+   "seuils_hybride": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.27902036905288696
+   ],
+   "cout_moyen": {
+    "YOLO": 2123.3333333333335,
+    "hybride": 1990.0,
+    "r\u00e9f\u00e9rence": 3950.0
+   },
+   "manquees_yolo": [
+    0,
+    0,
+    1
+   ],
+   "classement": [
+    "hybride",
+    "YOLO",
+    "r\u00e9f\u00e9rence"
+   ]
+  },
+  {
+   "couts": [
+    200,
+    5,
+    50
+   ],
+   "seuils_yolo": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.27902036905288696
+   ],
+   "seuils_hybride": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.27902036905288696
+   ],
+   "cout_moyen": {
+    "YOLO": 693.3333333333334,
+    "hybride": 560.0,
+    "r\u00e9f\u00e9rence": 1175.0
+   },
+   "manquees_yolo": [
+    0,
+    0,
+    1
+   ],
+   "classement": [
+    "hybride",
+    "YOLO",
+    "r\u00e9f\u00e9rence"
+   ]
+  },
+  {
+   "couts": [
+    2000,
+    5,
+    50
+   ],
+   "seuils_yolo": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "seuils_hybride": [
+    0.23300699889659882,
+    0.24655361473560333,
+    0.1814246028661728
+   ],
+   "cout_moyen": {
+    "YOLO": 756.6666666666666,
+    "hybride": 623.3333333333334,
+    "r\u00e9f\u00e9rence": 4775.0
+   },
+   "manquees_yolo": [
+    0,
+    0,
+    0
+   ],
+   "classement": [
+    "hybride",
+    "YOLO",
+    "r\u00e9f\u00e9rence"
+   ]
+  }
+ ]
+}
