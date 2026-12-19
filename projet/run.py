@@ -7,8 +7,8 @@ qu'ils redonnent les chiffres de validation du journal. Rien n'est re-réglé : 
 modèle retenu) sont ceux écrits dans le cache. Les résultats vont dans projet/sorties/ (un CSV par étape, et
 run.log, copie de tout ce qui s'affiche).
 
---reentrainer refait ce qui est faisable en une commande : les grilles de la référence des tôles (environ 25 s)
-et l'autoencodeur des pompes (quelques minutes sur CPU), puis le choix du seuil des pompes. Les entraînements
+--reentrainer refait ce qui est faisable en une commande : les grilles de la référence des tôles (environ 25 s), les
+seuils des tôles au coût minimal (environ 75 s) et l'autoencodeur des pompes (quelques minutes sur CPU), puis le choix du seuil des pompes. Les entraînements
 YOLO (environ 25 min de GPU chacun) se relancent depuis toles/detecteur.py et rares/ : ils sont dans le code,
 mais trop longs pour le pipeline.
 
@@ -18,6 +18,7 @@ donnees/NEU/) n'empêche pas les suivantes ; la commande se termine alors avec u
 Propriétaire : P3.
 """
 import argparse
+import json
 import statistics
 import sys
 import time
@@ -60,7 +61,8 @@ def moyenne_ecart(valeurs):
 # Les étapes (chacune appelle les fonctions de son propriétaire)
 # ==========================================================================
 def etape_toles(reentrainer):
-    """P1 : YOLO sur 3 graines (lu dans le cache), puis référence SVM + localisation contre YOLO sur la validation."""
+    """P1 : YOLO sur 3 graines (lu dans le cache), puis référence SVM + localisation contre YOLO sur la validation,
+    puis les coûts par tôle de YOLO, de l'hybride et de la référence."""
     from projet.toles import detecteur, reference_svm
 
     synthese = detecteur.synthese_graines()
@@ -69,6 +71,35 @@ def etape_toles(reentrainer):
     print()
     # Lit les images de validation de donnees/NEU/ et vérifie que le cache redonne les chiffres du journal.
     reference_svm.main(reregler=reentrainer)
+    print()
+    couts_toles(reentrainer)
+
+
+def couts_toles(reentrainer):
+    """Seuils au coût minimal de toles/evaluation.py. Sans --reentrainer, ils sont lus dans toles_evaluation.json
+    (YOLO n'est pas relancé) ; avec, tout est refait sur la validation (environ 75 s sur CPU)."""
+    from projet.toles import evaluation
+
+    couts = {"defaut_livre": config.TOLES_COUT_DEFAUT_LIVRE, "fausse_alerte": config.TOLES_COUT_FAUSSE_ALERTE,
+             "confusion": config.TOLES_COUT_CONFUSION}
+    if reentrainer:
+        resultats = evaluation.evaluer_validation(*couts.values())
+    else:
+        resultats = json.loads(evaluation.FICHIER_EVALUATION.read_text(encoding="utf-8"))
+        # Les seuils sauvegardés ne valent que pour les coûts avec lesquels ils ont été choisis.
+        if resultats["couts"] != couts:
+            raise ValueError(f"Coûts de config.py {couts} différents de ceux de {evaluation.FICHIER_EVALUATION.name} "
+                             f"{resultats['couts']} : relancer avec --reentrainer.")
+    evaluation.afficher(resultats)
+    lignes = [{"système": f"{systeme} {nom}", **{k: r["seuil"][k] for k in ("seuil", "cout_total", "cout_par_tole",
+                                                                              "toles_manquees", "confusions",
+                                                                              "fausses_zones")}}
+              for systeme in ("yolo", "hybride") for nom, r in resultats[systeme].items()]
+    ref = resultats["reference"]["cout"]
+    lignes.append({"système": "référence (SVM)", "seuil": None,
+                   **{k: ref[k] for k in ("cout_total", "cout_par_tole", "toles_manquees", "confusions",
+                                          "fausses_zones")}})
+    ecrire_csv("toles_couts", lignes)
 
 
 def etape_rares(reentrainer):
