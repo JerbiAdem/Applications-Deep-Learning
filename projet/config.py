@@ -77,6 +77,16 @@ YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
 ESSAIS_YOLO = CACHE / "essais_yolo"
 
 # --------------------------------------------------------------------------
+# Référence sans deep learning des tôles (toles/reference_svm.py)
+# --------------------------------------------------------------------------
+# Descripteurs HOG / LBP / GLCM de l'entraînement et de la validation (jamais du test : seul test_final.py le lit).
+REF_DESCRIPTEURS = CACHE / "reference_descripteurs.npz"
+# Grilles de réglage (SVM, localisation, seuil de YOLO) et réglages retenus sur la validation.
+REF_REGLAGES = CACHE / "reference_svm.json"
+# Graine du SVM : SVC sans probability=True est déterministe, elle n'est là que par prudence.
+REF_GRAINE = 0
+
+# --------------------------------------------------------------------------
 # Pompes SKAB (pompes/)
 # --------------------------------------------------------------------------
 # Graine des modèles des pompes (Isolation Forest, autoencodeurs), fixée avant tout résultat et jamais changée

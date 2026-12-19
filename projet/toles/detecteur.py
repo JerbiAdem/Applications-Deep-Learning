@@ -7,6 +7,8 @@ Lancer `uv run python -m projet.toles.detecteur` fait un mini-entraînement (2 e
 pour vérifier tout le chemin du code, puis supprime ses poids et affiche la synthèse des graines.
 La synthèse seule, sans entraînement :
     uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_graines()"
+La comparaison complet / réduit des défauts rares, de même :
+    uv run python -c "from projet.toles.detecteur import comparaison_rares; comparaison_rares()"
 """
 import json
 import shutil
@@ -121,6 +123,46 @@ def synthese_graines() -> dict:
     return synthese
 
 
+def _lire_essai(fichier: str) -> dict:
+    return json.loads((config.ESSAIS_YOLO / fichier).read_text(encoding="utf-8"))
+
+
+def comparaison_rares(solution: str = "base") -> dict:
+    """Complet contre réduit (classe rare à 15 images d'entraînement), graine par graine, sur la validation.
+
+    On compare chaque graine à la même graine complète, puis on moyenne les pertes : les deux entraînements
+    partagent leur graine, donc une partie du hasard s'annule. Toutes les classes sont affichées, car retirer
+    des images d'une classe change aussi ce que le modèle apprend des autres (confusions, fond).
+    """
+    import statistics
+
+    # Import ici : les noms des variantes appartiennent à rares/ (Aziz), qui importe lui-même toles/.
+    from projet.rares.reduction import CLASSE_RARE, GRAINES, nom_variante
+
+    if tuple(ESSAIS_PAR_GRAINE) != tuple(GRAINES):
+        raise ValueError(f"Graines différentes : complet {list(ESSAIS_PAR_GRAINE)}, réduit {list(GRAINES)}.")
+    complets = [_lire_essai(ESSAIS_PAR_GRAINE[g]) for g in GRAINES]
+    reduits = [_lire_essai(f"{nom_variante(g, solution)}.json") for g in GRAINES]
+
+    def moy(v):
+        return f"{statistics.mean(v):.3f} ± {statistics.stdev(v):.3f}"
+
+    def ligne(nom, c, r):
+        perte = [a - b for a, b in zip(c, r)]
+        print(f"  {nom:<16} complet {' / '.join(f'{v:.3f}' for v in c)} -> {moy(c)} | "
+              f"réduit {' / '.join(f'{v:.3f}' for v in r)} -> {moy(r)} | "
+              f"perte {' / '.join(f'{v:+.3f}' for v in perte)} -> {moy(perte)}")
+        return {"complet": c, "reduit": r, "perte": perte}
+
+    print(f"Complet contre {CLASSE_RARE} réduit ({solution}), graines {list(GRAINES)}, validation "
+          "(perte = complet - réduit, moyenne ± écart-type ddof=1) :")
+    resultats = {"mAP@0.5": ligne("mAP@0.5", [e["map50"] for e in complets], [e["map50"] for e in reduits])}
+    for c in [CLASSE_RARE] + [c for c in tp.NEU_CLASSES if c != CLASSE_RARE]:
+        resultats[c] = ligne(c, [e["ap50_par_classe"][c] for e in complets],
+                             [e["ap50_par_classe"][c] for e in reduits])
+    return resultats
+
+
 if __name__ == "__main__":
     # Vérification rapide du chemin complet (préparation, entraînement, copie des poids, mesure sur la
     # validation). Les chiffres d'un tel essai n'ont aucun sens et ne vont pas dans le journal.
@@ -134,3 +176,4 @@ if __name__ == "__main__":
     print("Chemin du code vérifié ; poids d'essai supprimés.\n")
     # Rappel des vrais essais, recalculé depuis les JSON versionnés (les chiffres du journal).
     synthese_graines()
+    comparaison_rares()
