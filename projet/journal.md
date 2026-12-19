@@ -14,6 +14,13 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   minimise le coût total sur la validation parmi tous les scores observés ; à égalité, le seuil le plus bas (il
   protège mieux contre le défaut livré, l'erreur la plus chère). La classe d'une tôle est celle de son image (même
   étiquette que le SVM) ; la règle « tout type présent » n'est affichée qu'en complément.
+- **Défauts rares, référence sans deep learning en mode réduit (19/12/2026, écrite avant toute mesure du SVM
+  réduit)** : entre « réduit + class_weight » et « réduit + prototypes », on retient celle qui a le meilleur rappel
+  scratches moyen sur la validation (3 graines de `reduction.GRAINES`, mêmes 15 images que pour YOLO). L'écart
+  entre les deux est comparé à l'écart-type (ddof=1) de leur différence appariée, graine par graine (même graine =
+  mêmes 15 images) : s'il est inférieur, on garde la plus simple, class_weight (une option du SVM retenu, au lieu
+  d'un second classifieur). Réglages fixés (texture, C = 10, gamma = 1 / dimension, ceux du SVM complet), sans
+  nouvelle grille, pour que la perte mesure la réduction seule.
 
 ## Expériences
 
