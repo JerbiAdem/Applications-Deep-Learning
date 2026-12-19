@@ -1,7 +1,7 @@
 {
  "couts": {
   "panne": 10000,
-  "fausse_alerte": 200
+  "fausse_alerte": 300
  },
  "k_grille": [
   1,
@@ -15,7 +15,7 @@
   "Référence": {
    "seuil": 0.5651767382369247,
    "k": 1,
-   "cout": 24000,
+   "cout": 26000,
    "manquees": 2,
    "episodes": 16,
    "fausses_alertes": 20,
@@ -24,9 +24,9 @@
    "delai_max": 311
   },
   "Autoencodeur": {
-   "seuil": 0.19892460528436726,
+   "seuil": 0.1989246174558863,
    "k": 20,
-   "cout": 32800,
+   "cout": 34200,
    "manquees": 3,
    "episodes": 16,
    "fausses_alertes": 14,
@@ -40,7 +40,7 @@
   "Référence, rapport 10": {
    "seuil": 0.5651767382369247,
    "k": 1,
-   "cout": 8000,
+   "cout": 12000,
    "manquees": 2,
    "episodes": 16,
    "fausses_alertes": 20,
@@ -49,9 +49,9 @@
    "delai_max": 311
   },
   "Autoencodeur, rapport 10": {
-   "seuil": 0.19892460528436726,
+   "seuil": 0.1989246174558863,
    "k": 20,
-   "cout": 8800,
+   "cout": 13200,
    "manquees": 3,
    "episodes": 16,
    "fausses_alertes": 14,
@@ -62,7 +62,7 @@
   "Référence, rapport 50": {
    "seuil": 0.5651767382369247,
    "k": 1,
-   "cout": 24000,
+   "cout": 36000,
    "manquees": 2,
    "episodes": 16,
    "fausses_alertes": 20,
@@ -71,9 +71,9 @@
    "delai_max": 311
   },
   "Autoencodeur, rapport 50": {
-   "seuil": 0.19892460528436726,
+   "seuil": 0.1989246174558863,
    "k": 20,
-   "cout": 32800,
+   "cout": 49200,
    "manquees": 3,
    "episodes": 16,
    "fausses_alertes": 14,
@@ -84,7 +84,7 @@
   "Référence, rapport 200": {
    "seuil": 0.5651767382369247,
    "k": 1,
-   "cout": 84000,
+   "cout": 126000,
    "manquees": 2,
    "episodes": 16,
    "fausses_alertes": 20,
@@ -93,9 +93,9 @@
    "delai_max": 311
   },
   "Autoencodeur, rapport 200": {
-   "seuil": 0.19892460528436726,
+   "seuil": 0.1989246174558863,
    "k": 20,
-   "cout": 122800,
+   "cout": 184200,
    "manquees": 3,
    "episodes": 16,
    "fausses_alertes": 14,
@@ -108,21 +108,21 @@
   {
    "graine": 0,
    "ap_val": 0.644,
-   "cout_val": 32800,
+   "cout_val": 34200,
    "manquees": 3,
    "fausses_alertes": 14
   },
   {
    "graine": 1,
    "ap_val": 0.637,
-   "cout_val": 43400,
+   "cout_val": 45100,
    "manquees": 4,
    "fausses_alertes": 17
   },
   {
    "graine": 2,
    "ap_val": 0.645,
-   "cout_val": 42200,
+   "cout_val": 43300,
    "manquees": 4,
    "fausses_alertes": 11
   }

@@ -77,17 +77,33 @@ YOLO_RUNS = CACHE_DONNEES / "yolo_runs"
 ESSAIS_YOLO = CACHE / "essais_yolo"
 
 # --------------------------------------------------------------------------
+# Coûts des tôles et du défaut rare (seuils des parties 1 et 2, avec couts.py), validés à trois le 19/12/2026 (#1)
+# --------------------------------------------------------------------------
+# Comptés par TÔLE : une erreur = une tôle mal triée. Ordres de grandeur, à discuter dans le rapport.
+# - Tôle défectueuse livrée : retour client, remplacement, transport, pénalité possible. Environ 500 €.
+TOLES_COUT_DEFAUT_LIVRE = 500
+# - Fausse alerte : la tôle saine est mise de côté et revue par un opérateur (quelques minutes). Environ 5 €.
+TOLES_COUT_FAUSSE_ALERTE = 5
+# - Défaut vu mais classé dans un autre type : la tôle est bien écartée, mais orientée vers le mauvais traitement
+#   (reprise, déclassement) et l'analyse des causes en usine est faussée. Environ 50 €.
+TOLES_COUT_CONFUSION = 50
+# - Défaut rare (scratches) livré : plus cher qu'un défaut courant, car les opérateurs le connaissent moins, il passe
+#   donc plus souvent jusqu'au client, et sa découverte peut faire refuser le lot entier. Environ 2 000 €.
+RARES_COUT_DEFAUT_LIVRE = 2_000
+
+# --------------------------------------------------------------------------
 # Pompes SKAB (pompes/)
 # --------------------------------------------------------------------------
 # Graine des modèles des pompes (Isolation Forest, autoencodeurs), fixée avant tout résultat et jamais changée
 # ensuite. Le découpage SKAB, lui, n'a pas de hasard : il est écrit à la main dans pompes/donnees.py.
 POMPES_GRAINE = 0
 # Coûts des pompes, comptés par ÉVÉNEMENT (et non par seconde : une anomalie dure 6 à 7 minutes dans SKAB, la
-# compter seconde par seconde la ferait valoir 400 pannes). Proposition de P3, à valider à trois (#1).
+# compter seconde par seconde la ferait valoir 400 pannes). Valeurs validées à trois le 19/12/2026 (#1).
 # - Panne non vue : une anomalie entière passe sans alerte. La pompe finit par casser : réparation ou remplacement,
 #   arrêt de la ligne qu'elle alimente, intervention en urgence. Ordre de grandeur retenu : 10 000 €.
 # - Intervention inutile : une alerte en fonctionnement normal. Un technicien se déplace, contrôle la pompe (environ
-#   1 h, arrêt court compris) et ne trouve rien. Ordre de grandeur retenu : 200 €.
-# Le rapport de 50 est ce qui compte pour le seuil ; evaluation.py montre aussi ce que donneraient 10 et 200.
+#   1 h, arrêt court compris) et ne trouve rien. Ordre de grandeur retenu : 300 €.
+# Le rapport (environ 33) est ce qui compte pour le seuil ; evaluation.py montre aussi ce que donneraient 10, 50
+# et 200.
 POMPES_COUT_PANNE = 10_000
-POMPES_COUT_FAUSSE_ALERTE = 200
+POMPES_COUT_FAUSSE_ALERTE = 300
