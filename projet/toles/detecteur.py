@@ -9,6 +9,7 @@ La synthèse seule, sans entraînement :
     uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_graines()"
 La comparaison complet / réduit des défauts rares, de même :
     uv run python -c "from projet.toles.detecteur import comparaison_rares; comparaison_rares()"
+Des poids déjà entraînés se remesurent sur la validation avec enregistrer_essai(nom, config_yaml).
 """
 import json
 import shutil
@@ -125,6 +126,34 @@ def synthese_graines() -> dict:
 
 def _lire_essai(fichier: str) -> dict:
     return json.loads((config.ESSAIS_YOLO / fichier).read_text(encoding="utf-8"))
+
+
+def enregistrer_essai(nom: str, config_yaml: Path) -> dict:
+    """Mesure projet/modeles/<nom>.pt sur la validation et écrit config.ESSAIS_YOLO/<nom>.json.
+
+    Ce fichier versionné est ce que lisent synthese_graines et comparaison_rares : les chiffres du journal se
+    recalculent sans GPU ni réentraînement. config_yaml est le jeu de la variante (preparer_yolo, preparer_base
+    ou preparer_solution) ; leur validation est la même partout, seule la partie train change.
+    """
+    poids = config.MODELES / f"{nom}.pt"
+    # imgsz lu dans la fiche des poids : mesurer à une autre résolution que l'entraînement fausserait la comparaison.
+    imgsz = json.loads(poids.with_suffix(".json").read_text(encoding="utf-8"))["imgsz"]
+    essai = evaluer_yolo_val(poids, config_yaml, imgsz)
+
+    # La durée d'entraînement ne se remesure pas à partir des poids : on la lit dans le results.csv d'Ultralytics
+    # (temps cumulé à la dernière epoch) s'il est encore là, sinon on garde celle déjà notée dans l'essai.
+    resultats = config.YOLO_RUNS / nom / "results.csv"
+    fichier = config.ESSAIS_YOLO / f"{nom}.json"
+    if resultats.exists():
+        derniere = resultats.read_text(encoding="utf-8").strip().splitlines()
+        colonnes = [c.strip() for c in derniere[0].split(",")]
+        essai["duree_s"] = round(float(derniere[-1].split(",")[colonnes.index("time")]))
+    elif fichier.exists() and "duree_s" in (ancien := json.loads(fichier.read_text(encoding="utf-8"))):
+        essai["duree_s"] = ancien["duree_s"]
+
+    config.ESSAIS_YOLO.mkdir(parents=True, exist_ok=True)
+    fichier.write_text(json.dumps(essai, indent=1), encoding="utf-8")
+    return essai
 
 
 def comparaison_rares(solution: str = "base") -> dict:
