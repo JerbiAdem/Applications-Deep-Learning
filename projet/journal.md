@@ -10,6 +10,10 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   par classe, un écart de 0,01-0,02 est du bruit. Ce réglage unique servira à tous les entraînements YOLO du
   projet, référence complète comprise. L'essai B (640 px) n'est pas lancé : le budget GPU va aux défauts rares
   (environ 12 entraînements conditions × graines).
+- **Tôles, seuil au coût minimal (19/12/2026, écrite avant le balayage)** : chaque YOLO a son seuil, celui qui
+  minimise le coût total sur la validation parmi tous les scores observés ; à égalité, le seuil le plus bas (il
+  protège mieux contre le défaut livré, l'erreur la plus chère). La classe d'une tôle est celle de son image (même
+  étiquette que le SVM) ; la règle « tout type présent » n'est affichée qu'en complément.
 
 ## Expériences
 
@@ -73,6 +77,11 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
 | 17/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet.pt`, seuil de confiance | DL | complet | 0 | 416 px, NMS agnostique ; seuils 0.05 à 0.95 par pas de 0.05 | F1 sans la classe, IoU 0.5 | 0.706 | — | conf 0.45 | p1-svm | **oui** (pour la comparaison ; seuil par les coûts dans #7) | précision 0.808, rappel 0.628 |
 | 17/12/2026 | Adem | P1 tôles | **Comparaison** : référence (SVM texture + localisation classique) | Réf. | complet | — | réglages retenus ci-dessus | F1 classe exigée, IoU 0.5 | 0.213 | — | — | p1-svm | — | classe exigée IoU 0.5 : P 0.255 / R 0.182 / F1 0.213 ; sans la classe IoU 0.5 : P 0.260 / R 0.186 / F1 0.217 ; sans la classe IoU 0.3 : P 0.531 / R 0.380 / F1 0.443 |
 | 17/12/2026 | Adem | P1 tôles | **Comparaison** : YOLO (`yolo_complet.pt`, conf 0.45) | DL | complet | — | réglages retenus ci-dessus | F1 classe exigée, IoU 0.5 | 0.706 | — | — | p1-svm | — | classe exigée IoU 0.5 : P 0.808 / R 0.628 / F1 0.706 ; sans la classe IoU 0.5 : P 0.808 / R 0.628 / F1 0.706 ; sans la classe IoU 0.3 : P 0.883 / R 0.686 / F1 0.772. Par classe (F1, classe exigée, IoU 0.5) : crazing : réf. F1 0.000, YOLO 0.358; inclusion : réf. F1 0.146, YOLO 0.732; patches : réf. F1 0.189, YOLO 0.926; pitted_surface : réf. F1 0.484, YOLO 0.840; rolled-in_scale : réf. F1 0.129, YOLO 0.486; scratches : réf. F1 0.491, YOLO 0.789 |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet.pt`, seuil au coût minimal | DL | complet | 0 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 2154 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 600 € | 5.00 €/tôle | 0.233 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 2 (règle « tout type présent » : 1), fausses zones 100 ; 5.00 €/tôle. Au seuil du F1 maximal (0.45) : 4730 € (manquées 9). Classification par tôle (boîte au score le plus haut) : accuracy 0.983 (tout type présent : 0.992) ; rappel par classe : crazing 1.000, inclusion 0.950, patches 1.000, pitted_surface 0.950, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet_g1.pt`, seuil au coût minimal | DL | complet | 1 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 1847 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 700 € | 5.83 €/tôle | 0.247 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 4 (règle « tout type présent » : 2), fausses zones 100 ; 5.83 €/tôle. Au seuil du F1 maximal (0.45) : 8335 € (manquées 16). Classification par tôle (boîte au score le plus haut) : accuracy 0.967 (tout type présent : 0.983) ; rappel par classe : crazing 1.000, inclusion 0.900, patches 0.950, pitted_surface 0.950, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet_g2.pt`, seuil au coût minimal | DL | complet | 2 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 2486 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 970 € | 8.08 €/tôle | 0.181 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 5 (règle « tout type présent » : 4), fausses zones 144 ; 8.08 €/tôle. Au seuil du F1 maximal (0.45) : 8375 € (manquées 16). Classification par tôle (boîte au score le plus haut) : accuracy 0.958 (tout type présent : 0.967) ; rappel par classe : crazing 1.000, inclusion 0.900, patches 1.000, pitted_surface 0.850, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | **Synthèse** YOLO, seuil au coût minimal, graines 0, 1, 2 | DL | complet | 0, 1, 2 | seuils 0.233 / 0.247 / 0.181 ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total moyen ± écart-type (ddof=1) | 756.7 ± 191.4 € | 6.31 ± 1.59 €/tôle | — | p1-evaluation | mesure de référence | coûts 600 / 700 / 970 € ; manquées 0.0 ± 0.0, confusions 3.7 ± 1.5, fausses zones 114.7 ± 25.4 ; accuracy par tôle 0.969 ± 0.013 |
+| 19/12/2026 | Adem | P1 tôles | Référence (SVM texture + localisation classique), même barème | Réf. | complet | 0 (`REF_GRAINE`) | réglages retenus de reference_svm.json ; pas de score : un seul point de fonctionnement ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 1775 € | 14.79 €/tôle | — | p1-evaluation | — | manquées 2, confusions 1 (règle « tout type présent » : 1), fausses zones 145 ; 14.79 €/tôle. SVM seul : accuracy 0.992 (tout type présent : 0.992) |
 
 ## Notes sur la synthèse des graines (réglage A, 16/12/2026)
 
@@ -139,3 +148,28 @@ uv run python -m projet.toles.reference_svm
   (0.491) et pitted_surface (0.484).
 - (e) La référence n'a pas de score de confiance : ni courbe précision / rappel, ni mAP. La comparaison se fait donc
   en précision / rappel / F1 à un seuil, le même critère pour les deux méthodes.
+
+## Notes sur l'évaluation des tôles par les coûts (19/12/2026)
+
+Coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion) passés en paramètres en attendant la PR #38 ; une
+fois celle-ci fusionnée, `uv run python -m projet.toles.evaluation` refait tout sur la validation (environ 1 min).
+
+- (a) Au coût minimal, YOLO ne laisse passer aucune tôle de validation (0 manquée sur 120, pour les 3 graines),
+  avec un seuil bas (0.181 à 0.247) : un défaut livré coûte autant que 100 fausses zones. Son coût vient surtout des
+  fausses zones : 100 × 5 = 500 € sur les 600 € de `yolo_complet`.
+- (b) Au seuil du F1 maximal (0.45, celui de reference_svm), `yolo_complet` laisserait passer 9 tôles et coûterait
+  4730 € au lieu de 600 € (8335 et 8375 € pour les graines 1 et 2, 16 tôles manquées chacune). Le seuil choisi par
+  les coûts change donc nettement la décision.
+- (c) Coût moyen de YOLO sur 3 graines : 756.7 ± 191.4 € (6.31 ± 1.59 €/tôle), contre 1775 € (14.79 €/tôle) pour la
+  référence, qui laisse passer 2 tôles (1000 €) et produit 145 fausses zones (725 €).
+- (d) Pour nommer le défaut d'une tôle, le SVM (0.992) fait au moins aussi bien que YOLO (0.969 ± 0.013, classe de
+  la boîte au score le plus haut). L'apport de YOLO est dans la localisation, pas dans le type.
+- (e) 7 tôles de validation sur 120 (73 sur 1080 en entraînement) portent des défauts de deux types (souvent une
+  inclusion en plus) : patches_188, patches_249, pitted_surface_261, scratches_118, scratches_210, scratches_229,
+  scratches_230. L'hypothèse « un seul type par tôle » est donc fausse dans 6 % des cas. Avec la règle « tout type
+  présent », les confusions de YOLO au seuil retenu passent de 2 / 4 / 5 à 1 / 2 / 4 ; celle du SVM reste à 1.
+- (f) Limite majeure : NEU-DET n'a aucune tôle saine. Les fausses alertes sur tôle saine, majoritaires sur une vraie
+  ligne, ne sont pas mesurées ; avec un seuil aussi bas, elles seraient sans doute nombreuses. Une tôle dont toutes
+  les boîtes tombent à côté du défaut compte comme signalée (pas comme manquée), avec ses fausses zones.
+- (g) Le seuil est choisi et mesuré sur les mêmes 120 tôles : ces coûts sont optimistes ; la mesure non biaisée est
+  celle du test final (evaluer_test, sans réglage).
