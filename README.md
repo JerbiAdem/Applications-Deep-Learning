@@ -32,17 +32,21 @@ les choix sont faits sur la validation et chiffrés en euros ; le test n'est lu 
    uv sync
    ```
 
-3. NEU-DET (le seul jeu à télécharger à la main) : rechercher « NEU-DET » sur Kaggle (compte gratuit), prendre une
-   version qui contient les 1 800 images **et** leurs annotations `.xml`, et la décompresser dans `donnees/NEU/` à
-   la racine du dépôt (le rangement en sous-dossiers n'a pas d'importance). Le découpage
-   entraînement / validation / test est figé par nom d'image dans `projet/cache/decoupage_neu.json` : il ne dépend
+   Le dépôt est privé : accepter d'abord l'invitation de collaborateur reçue sur GitHub, puis cloner en étant
+   connecté à ce compte.
+
+3. NEU-DET (le seul jeu à télécharger à la main) : télécharger sur Kaggle (compte gratuit) l'archive
+   que nous avons vérifiée, https://www.kaggle.com/datasets/zy12345/neudet (dossiers `NEU-DET/IMAGES` et
+   `NEU-DET/ANNOTATIONS` : 1 800 images et leurs annotations `.xml`). Une autre version complète convient aussi. La
+   décompresser dans `donnees/NEU/` à la racine du dépôt (le rangement en sous-dossiers n'a pas d'importance). Le
+   découpage entraînement / validation / test est figé par nom d'image dans `projet/cache/decoupage_neu.json` : il ne dépend
    pas de l'archive. Pour vérifier l'archive (quelques secondes) :
 
    ```bash
    uv run python -m projet.toles.donnees
    ```
 
-   La commande doit finir par « Boîtes de validation et de test conformes aux valeurs attendues : OK. »
+   La commande doit afficher « Boîtes de validation et de test conformes aux valeurs attendues : OK. »
 
 4. SKAB se télécharge tout seul dans `donnees/skab/` au premier lancement.
 
@@ -52,8 +56,9 @@ les choix sont faits sur la validation et chiffrés en euros ; le test n'est lu 
 uv run python -m projet.run
 ```
 
-- **Durée mesurée : 25 s** pour tout le pipeline (tôles, défauts rares, pompes), sur un PC portable (Intel
-  i7-14650HX, 19/12/2026), à partir des sauvegardes du dépôt. À remesurer lors du test de reclonage final.
+- **Durée : environ 1 min** pour tout le pipeline (tôles, défauts rares, pompes) sur un portable récent, sans GPU
+  nécessaire, à partir des sauvegardes du dépôt (mesuré le 19/12/2026 : 25 s sur un Intel i7-14650HX, 63 s sur un
+  Apple M5 en CPU, sur un clone neuf).
 - Le pipeline recharge les sauvegardes versionnées (`projet/modeles/` : poids retenus, `projet/cache/` : réglages
   et calculs longs) et vérifie qu'elles redonnent les chiffres de validation de `projet/journal.md`. Il ne refait
   aucun choix. Il se termine par les résultats sur le test, produits par `projet/test_final.py`.
