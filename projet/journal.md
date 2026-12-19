@@ -14,8 +14,9 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   minimise le coût total sur la validation parmi tous les scores observés ; à égalité, le seuil le plus bas (il
   protège mieux contre le défaut livré, l'erreur la plus chère). La classe d'une tôle est celle de son image (même
   étiquette que le SVM) ; la règle « tout type présent » n'est affichée qu'en complément.
-- **Défauts rares, choix de la solution (19/12/2026, écrite après les 9 entraînements et avant toute mesure sur
-  la validation)** : solution retenue = meilleure AP scratches moyenne (3 graines, validation). Si l'écart avec la
+- **Défauts rares, choix de la solution (19/12/2026, écrite après les 9 entraînements et avant la comparaison des
+  solutions (Ultralytics choisit best.pt sur la validation et affiche le mAP global pendant l'entraînement))** :
+  solution retenue = meilleure AP scratches moyenne (3 graines, validation). Si l'écart avec la
   suivante est inférieur à un écart-type, on retient la plus simple dans l'ordre surech < augm < copypaste.
 - **Défauts rares, référence sans deep learning en mode réduit (19/12/2026, écrite avant toute mesure du SVM
   réduit)** : entre « réduit + class_weight » et « réduit + prototypes », on retient celle qui a le meilleur rappel
@@ -179,9 +180,9 @@ essai ; il faut `donnees/NEU/` pour reconstruire les jeux YOLO) ; ils redonnent 
 uv run python -c "from projet.rares.solutions import *; from projet.toles.detecteur import enregistrer_essai; [enregistrer_essai(nom_variante(g, s), preparer_solution(g, s)) for s in SOLUTIONS for g in GRAINES]"
 ```
 
-- (a) **Lecture de la règle.** La règle fixée avant la mesure ne précisait pas quel écart-type comparer à l'écart
-  entre les deux meilleures solutions. augm (AP scratches 0.7700 ± 0.0148) devance surech (0.7597 ± 0.0089) de
-  0.0103. Quatre lectures possibles :
+- (a) **Lecture de la règle.** La règle fixée avant la comparaison des solutions ne précisait pas quel écart-type
+  comparer à l'écart entre les deux meilleures solutions. augm (AP scratches 0.7700 ± 0.0148) devance surech
+  (0.7597 ± 0.0089) de 0.0103. Quatre lectures possibles :
 
   | Écart-type comparé à 0.0103 | Valeur | Écart inférieur ? | Solution retenue |
   |---|---|---|---|
@@ -204,6 +205,20 @@ uv run python -c "from projet.rares.solutions import *; from projet.toles.detect
   | surech | 0.760 ± 0.009 | 0.744 ± 0.012 | +0.039 ± 0.010 | 23 % | 288 / 312 / 300 |
   | augm | 0.770 ± 0.015 | 0.741 ± 0.007 | +0.049 ± 0.029 | 29 % | 288 / 312 / 300 |
   | copypaste | 0.572 ± 0.094 | 0.706 ± 0.021 | -0.149 ± 0.084 | -87 % | 189 / 191 / 190 |
+
+  **Part de la perte regagnée : deux définitions.** Celle retenue pour le rapport est le gain moyen divisé par la
+  perte moyenne de la base (23 / 29 / -87 %), comme `test_final.py` (branche p2-test-final). En complément, la
+  moyenne des rapports graine par graine, gain / perte de la même graine (pertes de la base : 0.153 / 0.192 /
+  0.167), avec son écart-type (ddof=1) ; les deux chiffres diffèrent de moins d'un point :
+
+  | Solution | Part par graine (g0 / g1 / g2) | Moyenne ± écart-type | Gain moyen / perte moyenne (rapport) |
+  |---|---|---|---|
+  | surech | 18.6 % / 24.8 % / 23.7 % | 22.4 % ± 3.3 % | 22.6 % |
+  | augm | 11.5 % / 27.7 % / 45.2 % | 28.2 % ± 16.8 % | 28.6 % |
+  | copypaste | -62.4 % / -55.5 % / -147.1 % | -88.3 % ± 51.0 % | -87.4 % |
+
+  L'écart-type montre l'instabilité d'augm : de 11 % à 45 % de la perte regagnée selon la graine, contre 19 % à
+  25 % pour surech.
 
 - (c) Effet sur les autres classes (AP@0.5 solution - base, même graine) :
 
