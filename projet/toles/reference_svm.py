@@ -8,6 +8,10 @@ Deux briques classiques, réglées sur la VALIDATION, puis comparées à YOLO av
 Ce module ne lit jamais le test : descripteurs, réglages et comparaison ne portent que sur l'entraînement et la
 validation. Le seuil final par les coûts viendra de evaluation.py (#7) ; ici on règle sur l'accuracy et le F1.
 
+Pour réutiliser la référence retenue (evaluation.py, test_final.py) : entrainer_retenue(), puis
+predire_classes(modele, images) et localiser(images, classes). Ces fonctions ne lisent aucune image d'elles-mêmes :
+c'est l'appelant qui choisit les images (la validation ici, le test seulement dans test_final.py).
+
 Lancer `uv run python -m projet.toles.reference_svm` relance tout depuis le cache (descripteurs et réglages
 retenus). Avec `--reregler`, les grilles de réglage sont recalculées.
 """
@@ -100,7 +104,8 @@ def descripteurs_train_val() -> dict:
     for p in attendus:
         sortie[p] = (descripteurs(jeux[p][0]), np.asarray(jeux[p][1]), attendus[p])
     duree = time.time() - debut
-    print(f"Descripteurs calculés : {duree:.0f} s ({duree / 1200 * 1000:.0f} ms / image)")
+    n_images = sum(len(t[0]) for t in sortie.values())
+    print(f"Descripteurs calculés : {duree:.0f} s ({duree / n_images * 1000:.0f} ms / image)")
     np.savez_compressed(config.REF_DESCRIPTEURS, **{f"{k}_{p}": v for p, t in sortie.items()
                                                     for k, v in zip(("X", "y", "noms"), t)})
     taille_mo = config.REF_DESCRIPTEURS.stat().st_size / 1e6
@@ -269,8 +274,8 @@ def lire_gris(chemin) -> np.ndarray:
     return cv2.cvtColor(tp.lire_image_rgb(chemin), cv2.COLOR_RGB2GRAY).astype(np.float32)
 
 
-def localiser(chemins, classes_predites, sigma, k, aire) -> list:
-    """Boîtes de la référence : (boite, score 1.0, classe prédite par le SVM pour l'image).
+def _localiser_avec(chemins, classes_predites, sigma, k, aire) -> list:
+    """Boîtes de la référence pour un réglage donné : (boite, score 1.0, classe prédite par le SVM pour l'image).
 
     La baseline n'a pas de score de confiance : toutes ses boîtes valent 1.0, donc ni courbe ni mAP possibles,
     seulement précision, rappel et F1 à ce réglage.
@@ -309,7 +314,43 @@ def afficher_grille_localisation(reglage: dict) -> None:
 
 
 # ==========================================================================
-# 5. YOLO avec la même mesure
+# 5. Référence retenue, réutilisable hors du réglage (evaluation.py, test_final.py)
+# ==========================================================================
+def charger_reglages() -> dict:
+    """Grilles et réglages retenus, écrits par le réglage sur la validation (projet/cache/reference_svm.json)."""
+    if not config.REF_REGLAGES.exists():
+        raise FileNotFoundError(f"{config.REF_REGLAGES} absent : lancer d'abord "
+                                "`uv run python -m projet.toles.reference_svm`.")
+    return json.loads(config.REF_REGLAGES.read_text(encoding="utf-8"))
+
+
+def entrainer_retenue():
+    """SVM retenu (jeu de descripteurs, C, gamma du JSON), entraîné sur l'entraînement seul (descripteurs en cache).
+
+    Pas de pickle à versionner : SVC est déterministe, le réentraîner sur 1080 images prend moins d'une seconde.
+    """
+    r = charger_reglages()["svm"]["retenu"]
+    X, y, _ = descripteurs_train_val()["train"]
+    return entrainer_svm(r["jeu"], r["C"], r["gamma_x_dim"], X, y)
+
+
+def predire_classes(modele, images) -> np.ndarray:
+    """Classe prédite (indice dans tp.NEU_CLASSES) pour chaque image de la liste, quelle qu'en soit la partie.
+
+    Les descripteurs sont recalculés depuis les images : c'est le chemin que suivront les images de test.
+    """
+    jeu = charger_reglages()["svm"]["retenu"]["jeu"]
+    return predire_svm(modele, jeu, descripteurs(images))
+
+
+def localiser(images, classes) -> list:
+    """Localisation classique au réglage retenu (sigma, k, aire du JSON). Par image : [(boite, 1.0, classe)]."""
+    r = charger_reglages()["localisation"]["retenu"]
+    return _localiser_avec(images, classes, r["sigma"], r["k"], r["aire"])
+
+
+# ==========================================================================
+# 6. YOLO avec la même mesure
 # ==========================================================================
 GRILLE_CONF = [round(0.05 * i, 2) for i in range(1, 20)]  # comme au TD 2
 
@@ -340,7 +381,7 @@ def regler_seuil_yolo(predictions, verites) -> dict:
 
 
 # ==========================================================================
-# 6. Réglages (cache JSON) et comparaison
+# 7. Réglages (cache JSON) et comparaison
 # ==========================================================================
 def verites_val():
     """Chemins des images de validation du jeu YOLO complet et leurs boîtes annotées [(boite, classe)]."""
@@ -396,23 +437,25 @@ def main(reregler: bool = False) -> None:
     d = descripteurs_train_val()
     chemins, verites = verites_val()
     preds_yolo = predictions_yolo_val(chemins)
-    if reregler or not config.REF_REGLAGES.exists():
-        reglages = regler_tout(d, chemins, verites, preds_yolo)
-    else:
-        reglages = json.loads(config.REF_REGLAGES.read_text(encoding="utf-8"))
+    reglages = regler_tout(d, chemins, verites, preds_yolo) if reregler or not config.REF_REGLAGES.exists() \
+        else charger_reglages()
 
+    # La suite passe par les fonctions réutilisables (celles qu'appellera test_final.py), appliquées à la
+    # validation : elles doivent redonner exactement les chiffres du réglage.
     print("\n1. Classification : SVM, grille sur la validation")
     afficher_grille_svm(reglages["svm"])
-    r = reglages["svm"]["retenu"]
-    modele = entrainer_svm(r["jeu"], r["C"], r["gamma_x_dim"], d["train"][0], d["train"][1])
-    y_pred = predire_svm(modele, r["jeu"], d["val"][0])
-    afficher_classification(d["val"][1], y_pred)
+    modele = entrainer_retenue()
+    y_pred = predire_classes(modele, chemins)
+    y_vrai = np.asarray([dict(zip(d["val"][2], d["val"][1]))[c.stem] for c in chemins])
+    afficher_classification(y_vrai, y_pred)
+    if abs(float(np.mean(y_pred == y_vrai)) - reglages["svm"]["retenu"]["accuracy_val"]) > 1e-9:
+        raise ValueError("predire_classes ne redonne pas l'accuracy du réglage : descripteurs ou cache incohérents.")
 
     print("\n2. Localisation classique : grille sur la validation")
     afficher_grille_localisation(reglages["localisation"])
-    classe_par_nom = dict(zip(d["val"][2], y_pred))
-    rl = reglages["localisation"]["retenu"]
-    pred_ref = localiser(chemins, [classe_par_nom[c.stem] for c in chemins], rl["sigma"], rl["k"], rl["aire"])
+    pred_ref = localiser(chemins, y_pred)
+    if abs(prf(compter(pred_ref, verites)["toutes"])[2] - reglages["localisation"]["retenu"]["f1"]) > 1e-9:
+        raise ValueError("localiser ne redonne pas le F1 du réglage.")
 
     seuil = reglages["yolo_seuil"]["retenu"]
     print(f"\n3. YOLO (yolo_complet.pt, 416 px) : seuil de confiance {seuil['conf']} "
