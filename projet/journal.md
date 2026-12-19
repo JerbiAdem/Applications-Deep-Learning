@@ -60,6 +60,10 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
 | 17/12/2026 | Jawad | Pompes | Autoencodeur Conv1D | DL | entraînement = normal (anomaly-free + 2 débuts) | 0 | recalage 30 s, fenêtre 60 s, Conv1D du TD 3 (code 8 canaux), 30 époques, Adam 2e-3 | AP fenêtres, mêmes instants pour toutes les tailles (hasard 0,372) | 0,611 | — (#16) | — | p3-autoencodeur | non |  |
 | 17/12/2026 | Jawad | Pompes | Autoencodeur LSTM | DL | entraînement = normal (anomaly-free + 2 débuts) | 0 | recalage 30 s, fenêtre 16 s, LSTM 32 unités, 30 époques, Adam 2e-3 | AP fenêtres, mêmes instants pour toutes les tailles (hasard 0,372) | 0,569 | — (#16) | — | p3-autoencodeur | non | le LSTM ne profite pas du recalage |
 | 17/12/2026 | Jawad | Pompes | Autoencodeur LSTM | DL | entraînement = normal (anomaly-free + 2 débuts) | 0 | recalage 30 s, fenêtre 32 s, LSTM 32 unités, 30 époques, Adam 2e-3 | AP fenêtres, mêmes instants pour toutes les tailles (hasard 0,372) | 0,554 | — (#16) | — | p3-autoencodeur | non | le LSTM ne profite pas du recalage |
+| 17/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, sans solution | DL | scratches réduit à 15 images d'entraînement (base) | 0 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1099 s ; liste `projet/cache/rares/scratches15_g0.json` | AP@0.5 scratches | 0.740 | — | — | p1-rares-base | non (condition « réduit » de #13) | mAP@0.5 = 0.724 ; AP@0.5 par classe : crazing 0.426, inclusion 0.754, patches 0.931, pitted_surface 0.892, rolled-in_scale 0.604, scratches 0.740 ; mAP@0.5:0.95 = 0.421. Perte scratches face au complet de même graine : +0.153 |
+| 17/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, sans solution | DL | scratches réduit à 15 images d'entraînement (base) | 1 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1115 s ; liste `projet/cache/rares/scratches15_g1.json` | AP@0.5 scratches | 0.713 | — | — | p1-rares-base | non (condition « réduit » de #13) | mAP@0.5 = 0.729 ; AP@0.5 par classe : crazing 0.424, inclusion 0.787, patches 0.938, pitted_surface 0.888, rolled-in_scale 0.627, scratches 0.713 ; mAP@0.5:0.95 = 0.421. Perte scratches face au complet de même graine : +0.192 |
+| 17/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, sans solution | DL | scratches réduit à 15 images d'entraînement (base) | 2 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1101 s ; liste `projet/cache/rares/scratches15_g2.json` | AP@0.5 scratches | 0.711 | — | — | p1-rares-base | non (condition « réduit » de #13) | mAP@0.5 = 0.747 ; AP@0.5 par classe : crazing 0.583, inclusion 0.742, patches 0.940, pitted_surface 0.876, rolled-in_scale 0.631, scratches 0.711 ; mAP@0.5:0.95 = 0.433. Perte scratches face au complet de même graine : +0.167 |
+| 17/12/2026 | Adem | P2 rares | **Synthèse** complet / réduit (base), graines 0, 1, 2 | DL | complet / scratches 15 | 0, 1, 2 | imgsz 416, 100 epochs | perte d'AP@0.5 scratches (complet - réduit), moyenne ± écart-type (ddof=1) | 0.171 ± 0.020 | — | — | p1-rares-base | mesure de la perte | AP@0.5 scratches : complet 0.892 ± 0.014, réduit 0.721 ± 0.016 ; pertes par graine +0.153 / +0.192 / +0.167. mAP@0.5 : complet 0.763 ± 0.018, réduit 0.734 ± 0.012, perte 0.030 ± 0.026 (+0.059 / +0.021 / +0.008). Perte des autres classes : crazing -0.003 ± 0.150, inclusion 0.048 ± 0.032, patches -0.011 ± 0.034, pitted_surface -0.032 ± 0.025, rolled-in_scale 0.003 ± 0.017 |
 
 ## Notes sur la synthèse des graines (réglage A, 16/12/2026)
 
@@ -77,3 +81,24 @@ uv run python -c "from projet.toles.detecteur import synthese_graines; synthese_
   bien plus bruité que le mAP global.
 - (d) best.pt est choisi sur la validation puis mesuré sur cette même validation : ces valeurs sont légèrement
   optimistes. La mesure non biaisée sera celle du test final.
+
+## Notes sur les défauts rares, sans solution (17/12/2026)
+
+Recalcul depuis le dépôt (`projet/cache/essais_yolo/scratches15_base_g*.json` et les essais complets, sans réentraîner) :
+
+```
+uv run python -c "from projet.toles.detecteur import comparaison_rares; comparaison_rares()"
+```
+
+- (a) Réduire scratches à 15 images d'entraînement fait perdre 0.171 ± 0.020 d'AP@0.5 sur scratches (0.892 → 0.721).
+  La perte est nette à chaque graine (+0.153 / +0.192 / +0.167), bien au-delà de la dispersion entre graines du
+  complet (± 0.014) : ce n'est pas du bruit.
+- (b) Le mAP@0.5 global ne baisse que de 0.030 ± 0.026, et la perte de la graine 2 (+0.008) est dans le bruit du
+  mAP global. Cette perte vient presque entièrement de scratches (0.171 / 6 classes ≈ 0.028) : le mAP global
+  cache la perte sur le défaut rare, il faut suivre l'AP de scratches.
+- (c) Les autres classes : crazing (-0.003 ± 0.150) et rolled-in_scale (0.003 ± 0.017) ne bougent pas en moyenne.
+  inclusion perd aux trois graines (0.048 ± 0.032) et pitted_surface gagne aux trois graines (perte -0.032 ±
+  0.025) ; avec 20 images de validation par classe, ces écarts restent du même ordre que le bruit par classe et ne
+  permettent pas de conclure.
+- (d) Même avec 15 images, scratches reste à 0.721 d'AP@0.5, au-dessus de crazing et rolled-in_scale avec toutes
+  leurs images : la perte que les solutions de #12 doivent regagner est de 0.171 en moyenne.
