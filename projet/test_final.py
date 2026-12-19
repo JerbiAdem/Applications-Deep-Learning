@@ -1,8 +1,8 @@
 """Seul module qui lit le test (#20). Propriétaire : P2.
 
 Tout ce qui est mesuré ici est décidé AVANT de lire le test et écrit dans ce fichier (« configuration
-pré-enregistrée ») : modèles, seuils (lus dans les caches de la validation), système recommandé, règle de choix de
-la solution des défauts rares. Le test ne sert qu'à mesurer, jamais à choisir ou régler.
+pré-enregistrée ») : modèles, seuils (lus dans les caches de la validation), système recommandé, solution retenue
+pour les défauts rares. Le test ne sert qu'à mesurer, jamais à choisir ou régler.
 
 Une seule lecture : tant que TEST_OUVERT vaut False, main() n'affiche que la configuration et ne touche pas au
 test. On le passe à True dans un commit à part, à la date prévue : l'historique Git montre que rien n'a changé
@@ -35,8 +35,11 @@ IMGSZ = 416
 # validation et son classement ne change dans aucun jeu de coûts essayé (toles/evaluation.py). On rapporte quand
 # même YOLO seul et la référence sans deep learning, pour comparaison.
 SYSTEME_RECOMMANDE = "hybride"
-# Défauts rares : la solution recommandée est celle dont l'AP de la classe rare est la plus haute en moyenne sur la
-# VALIDATION (3 graines). Règle fixée ici ; son résultat se calcule depuis projet/cache/essais_yolo/.
+# Défauts rares : solution retenue sur la VALIDATION, avant le test, par la règle écrite dans projet/journal.md
+# (« Notes sur les défauts rares, solutions », note (a), PR #43) : augm (0.770) et surech (0.760) sont à égalité
+# dans le bruit des graines, on retient donc la plus simple, le suréchantillonnage. Constante écrite à la main et
+# non recalculée : un calcul « meilleure moyenne » sans départage donnerait augm, contre la règle du journal.
+SOLUTION_RARE_RETENUE = "surech"
 FICHIER = config.CACHE / "test_final.json"
 
 
@@ -140,21 +143,6 @@ def toles(partie: str) -> dict:
 # ==========================================================================
 # 2. Défauts rares
 # ==========================================================================
-def solution_recommandee() -> str | None:
-    """Règle pré-enregistrée : meilleure AP moyenne de la classe rare sur la VALIDATION, parmi les solutions dont
-    les 3 essais existent. None si aucune n'est encore entraînée."""
-    from projet.rares.reduction import CLASSE_RARE, GRAINES, nom_variante
-    from projet.rares.solutions import SOLUTIONS
-
-    moyennes = {}
-    for s in SOLUTIONS:
-        fichiers = [config.ESSAIS_YOLO / f"{nom_variante(g, s)}.json" for g in GRAINES]
-        if all(f.exists() for f in fichiers):
-            moyennes[s] = statistics.mean(json.loads(f.read_text(encoding="utf-8"))["ap50_par_classe"][CLASSE_RARE]
-                                          for f in fichiers)
-    return max(moyennes, key=moyennes.get) if moyennes else None
-
-
 def rares(partie: str) -> dict:
     from projet.rares.reduction import CLASSE_RARE, GRAINES, nom_variante
     from projet.rares.solutions import SOLUTIONS
@@ -167,11 +155,17 @@ def rares(partie: str) -> dict:
         noms = [nom_variante(g, s) for g in GRAINES]
         if all((config.MODELES / f"{n}.pt").exists() for n in noms):
             conditions[s] = noms
+        elif partie == "test":
+            # Une condition ajoutée après la première lecture changerait les résultats enregistrés : tout doit être
+            # entraîné avant d'ouvrir le test.
+            raise ValueError(f"{s} : poids absents de projet/modeles/. Tout entraîner avant d'ouvrir le test.")
         else:
             print(f"  {s} : poids absents de projet/modeles/, condition sautée.")
-    recommandee = solution_recommandee()
-    print(f"AP@0.5 sur {partie}, 3 graines par condition. Solution recommandée (règle sur la validation) : "
-          f"{recommandee or 'aucune encore entraînée'}")
+    recommandee = SOLUTION_RARE_RETENUE
+    if recommandee not in SOLUTIONS:
+        raise ValueError(f"SOLUTION_RARE_RETENUE = {recommandee!r} n'est pas une solution de rares/solutions.py.")
+    print(f"AP@0.5 sur {partie}, 3 graines par condition. Solution retenue sur la validation (journal, note (a)) : "
+          f"{recommandee}")
 
     mesures = {c: [_map(n, partie) for n in noms] for c, noms in conditions.items()}
     print(pd.DataFrame(_tableau_map(mesures)).to_string(index=False))
@@ -185,9 +179,15 @@ def rares(partie: str) -> dict:
         print(f"\n{CLASSE_RARE} : perte sans solution (complet - réduit) = {_moy(perte)}")
         for s in SOLUTIONS:
             if s in ap:
-                part = [(x - b) / p if p else float("nan") for x, b, p in zip(ap[s], ap["base"], perte)]
-                lignes.append({"solution": s + (" (recommandée)" if s == recommandee else ""),
-                               f"AP {CLASSE_RARE}": _moy(ap[s]), "part de la perte regagnée": _moy(part)})
+                # Part regagnée = gain moyen / perte moyenne, comme dans le journal (convention du rapport). Le
+                # rapport graine par graine est affiché en complément : il varie plus quand la perte est petite.
+                gain = [x - b for x, b in zip(ap[s], ap["base"])]
+                part = [g / p if p else float("nan") for g, p in zip(gain, perte)]
+                lignes.append({"solution": s + (" (retenue)" if s == recommandee else ""),
+                               f"AP {CLASSE_RARE}": _moy(ap[s]),
+                               "part regagnée (gain moyen / perte moyenne)":
+                                   f"{statistics.mean(gain) / statistics.mean(perte):.1%}",
+                               "part par graine (complément)": _moy(part)})
         if lignes:
             print(pd.DataFrame(lignes).to_string(index=False))
             _csv("rares_perte_regagnee", lignes, partie)
@@ -236,7 +236,7 @@ def main(etapes=("toles", "rares", "pompes"), partie: str = "test") -> dict:
     if partie not in ("test", "val"):
         raise ValueError(partie)
     print(f"Configuration pré-enregistrée : YOLO {list(MODELES_YOLO)} à {IMGSZ} px ; système recommandé "
-          f"{SYSTEME_RECOMMANDE} ; défauts rares : meilleure solution sur la validation ; pompes : choix de "
+          f"{SYSTEME_RECOMMANDE} ; défauts rares : {SOLUTION_RARE_RETENUE} ; pompes : choix de "
           "pompes_evaluation.json.")
     if partie == "test" and not TEST_OUVERT:
         print("Test pas encore ouvert (TEST_OUVERT = False dans projet/test_final.py) : rien n'est lu.")
