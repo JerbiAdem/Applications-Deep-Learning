@@ -8,11 +8,16 @@ des ÉVÉNEMENTS :
   les pics isolés, au prix de k - 1 secondes de retard ;
 - une alerte est une suite de secondes en alerte ; elle se juge au moment où elle SE DÉCLENCHE, seul moment où
   l'on appelle un technicien ;
-- une anomalie est vue si une alerte se déclenche pendant l'épisode ; son délai est le temps entre le début de
-  l'épisode et ce déclenchement. Une alerte déjà allumée avant l'anomalie ne compte pas comme détection : sinon,
-  alerter en permanence « verrait » toutes les anomalies sans aucun déclenchement en fonctionnement normal ;
+- une anomalie est vue si une alerte se déclenche pendant l'épisode, ou au plus ANTICIPATION secondes avant son
+  début étiqueté (l'étiquette est imprécise de quelques secondes) ; son délai est le temps entre le début de
+  l'épisode et ce déclenchement (négatif si l'alerte est en avance). Pas plus de 10 s : dans SKAB, l'anomalie est
+  provoquée à un instant donné, rien ne peut l'annoncer une minute avant ; avec 60 s, la grille choisit un seuil
+  plus bas dont les alertes aléatoires tombent dans la fenêtre (voir journal.md, notes du 19/12). Une alerte
+  déclenchée plus tôt ne compte pas comme détection : sinon, alerter en permanence « verrait » toutes les
+  anomalies sans aucun déclenchement en fonctionnement normal ;
 - une fausse alerte est une alerte qui se déclenche en fonctionnement normal, sauf si elle suit de moins de FUSION
-  secondes la fin de l'alerte précédente (le technicien est encore sur place : pas de nouveau déplacement).
+  secondes la fin de l'alerte précédente (le technicien est encore sur place : pas de nouveau déplacement) ou si
+  elle compte comme détection en avance.
 Coût = POMPES_COUT_PANNE × anomalies manquées + POMPES_COUT_FAUSSE_ALERTE × fausses alertes (config.py). On ne
 peut pas passer par couts.seuil_cout_minimal, qui compte des exemples (ici des secondes) : une anomalie de 400 s
 y vaudrait 400 pannes. On en garde la convention (score élevé = anomalie, alerte si score >= seuil) et la règle
@@ -22,8 +27,9 @@ Seuil et k sont choisis sur la VALIDATION, pour chacun des deux modèles retenus
 les instants communs à toutes les tailles de fenêtre (reference.DEBUT_EVALUATION). Le test n'est jamais lu ici :
 test_final.py appliquera tel quel le choix écrit dans projet/cache/pompes_evaluation.json.
 
-Lancer `uv run python -m projet.pompes.evaluation` : quelques secondes avec le cache. `--graines` réentraîne en
-plus l'autoencodeur retenu sur 3 graines (environ 2 minutes sur CPU) pour mesurer sa dispersion.
+Lancer `uv run python -m projet.pompes.evaluation` refait le choix (quelques minutes). `--graines` réentraîne en
+plus l'autoencodeur retenu sur 3 graines (quelques minutes de plus sur CPU) pour mesurer sa dispersion. run.py,
+lui, ne refait pas le choix : il l'applique tel quel à la validation (verifier_cache), sauf avec --reentrainer.
 """
 import json
 import statistics
@@ -39,6 +45,7 @@ import tp_utils as tp  # importé après projet, dont config.py rend outils/ acc
 
 K_GRILLE = (1, 3, 5, 10, 20)   # nombre de fenêtres consécutives au-dessus du seuil avant d'alerter
 FUSION = 60                    # deux alertes à moins de 60 s d'écart = une seule intervention
+ANTICIPATION = 10              # une alerte au plus 10 s avant le début étiqueté d'une anomalie la détecte
 N_SEUILS = 1000                # seuils essayés : quantiles des scores de validation
 GRAINES = (0, 1, 2)            # dispersion de l'autoencodeur retenu (la graine 0 est celle du modèle versionné)
 RAPPORTS = (10, 50, 200)       # sensibilité : panne non vue = 10, 50 ou 200 interventions inutiles
@@ -76,17 +83,19 @@ def analyser_experience(t, score, y, seuil, k):
     """Épisodes vus ou manqués, délais, fausses alertes d'une expérience."""
     episodes = suites(y == 1)
     declenchements = suites(alertes(score, seuil, k))
+    delais, detections = [], set()
+    for a, b in episodes:
+        dans = [d for d, _ in declenchements if a <= d <= b or (d < a and t[a] - t[d] <= ANTICIPATION)]
+        delais.append(int(t[dans[0]] - t[a]) if dans else None)
+        detections.update(dans[:1])
     fausses, apres, fin_precedente = 0, 0, None
     debut_anomalie = episodes[0][0] if episodes else len(y)
     for d, f in declenchements:
-        if y[d] == 0 and (fin_precedente is None or t[d] - t[fin_precedente] > FUSION):
+        if (y[d] == 0 and d not in detections
+                and (fin_precedente is None or t[d] - t[fin_precedente] > FUSION)):
             fausses += 1
             apres += d > debut_anomalie  # après l'anomalie : retour au régime normal, plus difficile à juger
         fin_precedente = f
-    delais = []
-    for a, b in episodes:
-        dans = [d for d, _ in declenchements if a <= d <= b]
-        delais.append(int(t[dans[0]] - t[a]) if dans else None)
     return {"episodes": len(episodes), "manquees": delais.count(None), "delais": [x for x in delais if x is not None],
             "fausses_alertes": fausses, "fausses_apres": apres, "heures_normales": float((y == 0).sum() / 3600)}
 
@@ -130,11 +139,20 @@ def tableau_experiences(par_exp, seuil, k):
 # ==========================================================================
 # 3. Les deux modèles retenus, et la dispersion de l'autoencodeur
 # ==========================================================================
-def modeles_retenus(parties):
+def charger_modele(nom, parties, reentrainer=False):
+    """(modele, stats, taille, fonction de score) du modèle retenu « Référence » ou « Autoencodeur ».
+
+    La référence (Isolation Forest, graine fixée) se réentraîne en quelques secondes : elle l'est à chaque fois.
+    L'autoencodeur est rechargé depuis ses poids versionnés, sauf avec reentrainer=True.
+    """
+    if nom == "Référence":
+        return (*reference.entrainer_retenue(parties), lambda m, X: m.scores(X))
+    return (*autoencodeur.charger_retenu(parties, reentrainer), autoencodeur.scores)
+
+
+def modeles_retenus(parties, reentrainer=False):
     """{nom : (modele, stats, taille, fonction de score)} pour la référence et l'autoencodeur retenus."""
-    ref = reference.entrainer_retenue(parties)
-    ae = autoencodeur.charger_retenu(parties)
-    return {"Référence": (*ref, lambda m, X: m.scores(X)), "Autoencodeur": (*ae, autoencodeur.scores)}
+    return {nom: charger_modele(nom, parties, reentrainer) for nom in ("Référence", "Autoencodeur")}
 
 
 def graines_autoencodeur(parties):
@@ -158,23 +176,55 @@ def graines_autoencodeur(parties):
     return resultats
 
 
+def appliquer(parties, partie, reentrainer=False):
+    """Applique TEL QUEL le choix écrit dans FICHIER (modèle, seuil, k) à une partie, sans rien re-régler.
+
+    partie = "val" pour vérifier que le cache redonne les chiffres du réglage (run.py), "test" pour test_final.py,
+    seul à lire le test (parties = donnees.decouper(avec_test=True)). Renvoie (nom du modèle, bilan, tableau
+    expérience par expérience).
+    """
+    sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
+    cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
+    if sauve["couts"] != {"panne": cp, "fausse_alerte": cf}:
+        raise ValueError(f"Les coûts de config.py ({cp} €, {cf} €) ne sont plus ceux du choix enregistré "
+                         f"{sauve['couts']} : relancer `uv run python -m projet.pompes.evaluation` sur la validation.")
+    nom = sauve["retenu"]
+    seuil, k = sauve["choix"][nom]["seuil"], sauve["choix"][nom]["k"]
+    par_exp = scores_par_experience(parties[partie], *charger_modele(nom, parties, reentrainer))
+    return nom, bilan(par_exp, seuil, k, cp, cf), tableau_experiences(par_exp, seuil, k)
+
+
+def verifier_cache(reentrainer=False):
+    """Validation avec le choix enregistré : doit redonner exactement le coût du réglage. Écrit le tableau CSV."""
+    parties = donnees.decouper()  # entraînement et validation seulement
+    sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
+    nom, resultat, tableau = appliquer(parties, "val", reentrainer)
+    afficher_choix(nom, resultat)
+    print(tableau.to_string(index=False))
+    tableau.to_csv(config.SORTIES / "pompes_validation.csv", index=False)
+    if resultat["cout"] != sauve["choix"][nom]["cout"]:
+        raise ValueError(f"Le choix enregistré donne {resultat['cout']} € sur la validation au lieu de "
+                         f"{sauve['choix'][nom]['cout']} € : modèle ou cache incohérent.")
+    return resultat
+
+
 def afficher_choix(nom, c):
     print(f"  {nom:<13} seuil {c['seuil']:.4g}, k = {c['k']:>2} : coût {c['cout']:>6} €  |  "
           f"{c['manquees']} / {c['episodes']} anomalies manquées, {c['fausses_alertes']} fausses alertes "
           f"({c['fausses_par_heure']:.2f} / h), délai médian {c['delai_median']} s (max {c['delai_max']} s)")
 
 
-def main(refaire_graines=False):
+def main(refaire_graines=False, reentrainer=False):
     parties = donnees.decouper()  # entraînement et validation seulement
     ancien = json.loads(FICHIER.read_text(encoding="utf-8")) if FICHIER.exists() else {}
     cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
-    print(f"Coûts (config.py) : panne non vue {cp} €, intervention inutile {cf} € (rapport {cp // cf}).")
+    print(f"Coûts (config.py) : panne non vue {cp} €, intervention inutile {cf} € (rapport {cp / cf:.0f}).")
     print(f"Validation : {len(parties['val'])} expériences, instants à partir de "
           f"{reference.DEBUT_EVALUATION} s.\n")
 
     print("1. Seuil et k au coût minimal sur la validation :")
     scores, choix = {}, {}
-    for nom, (modele, stats, taille, f) in modeles_retenus(parties).items():
+    for nom, (modele, stats, taille, f) in modeles_retenus(parties, reentrainer).items():
         scores[nom] = scores_par_experience(parties["val"], modele, stats, taille, f)
         choix[nom] = regler(scores[nom])
         afficher_choix(nom, choix[nom])
@@ -206,6 +256,7 @@ def main(refaire_graines=False):
 
     FICHIER.write_text(json.dumps({
         "couts": {"panne": cp, "fausse_alerte": cf}, "k_grille": K_GRILLE, "fusion_s": FUSION,
+        "anticipation_s": ANTICIPATION, "cout_sans_alerte": len(parties["val"]) * cp,
         "choix": choix, "retenu": retenu, "sensibilite": sensibilite, "graines_autoencodeur": graines},
         indent=1, ensure_ascii=False), encoding="utf-8")
 
