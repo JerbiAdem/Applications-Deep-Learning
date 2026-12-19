@@ -196,30 +196,77 @@ def afficher_matrice(nom: str, resultat: dict) -> None:
 
 
 # ==========================================================================
-# 5. Validation complète, sauvegarde, application au test
+# 5. Système hybride : boîtes de YOLO, type de la tôle donné par le SVM
+# ==========================================================================
+# Ajouté APRÈS avoir vu la validation (le SVM nomme mieux le défaut que YOLO : 0.992 contre 0.969). Aucun
+# entraînement : on réutilise les deux modèles retenus. Son seuil est rechoisi au coût minimal sur la validation ;
+# la configuration doit être figée dans test_final.py avant le test.
+def predictions_hybrides(predictions, classes_svm) -> list:
+    """Mêmes boîtes et scores que YOLO, mais toutes les boîtes d'une tôle prennent la classe prédite par le SVM."""
+    return [(b, s, np.full(len(s), int(k))) for (b, s, _), k in zip(predictions, classes_svm)]
+
+
+# ==========================================================================
+# 6. Sensibilité aux coûts (comme pompes/evaluation.py) : un coût change, les autres restent ceux du barème
+# ==========================================================================
+FAUSSES_ZONES_ESSAYEES = (2, 5, 20)   # € par zone réinspectée pour rien, défaut livré au barème
+DEFAUTS_ESSAYES = (200, 2000)         # € par tôle défectueuse livrée, fausse zone au barème
+
+
+def _classement(couts_systemes: dict) -> list:
+    return sorted(couts_systemes, key=couts_systemes.get)
+
+
+def sensibilite(preds_yolo: dict, preds_ref, classes_svm, images, cout_defaut, cout_fausse_alerte,
+                cout_confusion) -> list:
+    """Pour chaque jeu de coûts : seuils rechoisis sur la validation, coûts, et classement des trois systèmes.
+
+    Le classement compare le coût moyen des 3 graines de YOLO et de l'hybride au coût de la référence. Il sert à
+    savoir si la conclusion tient quand nos hypothèses de coût sont fausses d'un facteur 2 à 4.
+    """
+    cas = [(cout_defaut, fa, cout_confusion) for fa in FAUSSES_ZONES_ESSAYEES]
+    cas += [(d, cout_fausse_alerte, cout_confusion) for d in DEFAUTS_ESSAYES]
+    sortie = []
+    for couts in cas:
+        yolo = [seuil_cout_minimal(p, images, *couts) for p in preds_yolo.values()]
+        hybride = [seuil_cout_minimal(predictions_hybrides(p, classes_svm), images, *couts)
+                   for p in preds_yolo.values()]
+        ref = cout_toles(preds_ref, images, *couts, seuil=1.0)
+        systemes = {"YOLO": statistics.mean(r["cout_total"] for r in yolo),
+                    "hybride": statistics.mean(r["cout_total"] for r in hybride), "référence": ref["cout_total"]}
+        sortie.append({"couts": couts, "seuils_yolo": [r["seuil"] for r in yolo],
+                       "seuils_hybride": [r["seuil"] for r in hybride], "cout_moyen": systemes,
+                       "manquees_yolo": [r["toles_manquees"] for r in yolo], "classement": _classement(systemes)})
+    return sortie
+
+
+# ==========================================================================
+# 7. Validation complète, sauvegarde, application au test
 # ==========================================================================
 def images_val() -> list:
     return tp.lister_images(preparer_yolo("complet").parent, "val")
 
 
 def evaluer_validation(cout_defaut, cout_fausse_alerte, cout_confusion) -> dict:
-    """Règle le seuil de chaque YOLO sur la validation, chiffre la référence, et sauvegarde le tout."""
+    """Règle le seuil de chaque YOLO et de chaque hybride sur la validation, chiffre la référence, étudie la
+    sensibilité aux coûts, et sauvegarde le tout."""
     images = images_val()
     vrais = verites(images)
-    couts = {"defaut_livre": cout_defaut, "fausse_alerte": cout_fausse_alerte, "confusion": cout_confusion}
-    resultats = {"couts": couts, "n_images_val": len(images), "yolo": {}}
-    for nom in MODELES_YOLO:
-        debut = time.time()
-        preds = predire_yolo(nom, images)
-        resultats["yolo"][nom] = {"seuil": seuil_cout_minimal(preds, images, cout_defaut, cout_fausse_alerte,
-                                                              cout_confusion),
-                                  "classification": classification(vrais, classes_par_tole(preds)),
-                                  "duree_s": round(time.time() - debut, 1)}
+    couts = (cout_defaut, cout_fausse_alerte, cout_confusion)
+    resultats = {"couts": dict(zip(("defaut_livre", "fausse_alerte", "confusion"), couts)),
+                 "n_images_val": len(images), "yolo": {}, "hybride": {}}
     preds_ref, classes_svm = predire_reference(images)
-    resultats["reference"] = {"cout": cout_toles(preds_ref, images, cout_defaut, cout_fausse_alerte,
-                                                 cout_confusion, seuil=1.0),
+    preds_yolo = {}
+    for nom in MODELES_YOLO:
+        preds_yolo[nom] = predire_yolo(nom, images)
+        resultats["yolo"][nom] = {"seuil": seuil_cout_minimal(preds_yolo[nom], images, *couts),
+                                  "classification": classification(vrais, classes_par_tole(preds_yolo[nom]))}
+        resultats["hybride"][nom] = {"seuil": seuil_cout_minimal(predictions_hybrides(preds_yolo[nom], classes_svm),
+                                                                 images, *couts)}
+    resultats["reference"] = {"cout": cout_toles(preds_ref, images, *couts, seuil=1.0),
                               "classification_svm": classification(vrais, classes_svm)}
     resultats["toles_plusieurs_types"] = [Path(im).stem for im, (_, _, pr) in zip(images, vrais) if len(pr) > 1]
+    resultats["sensibilite"] = sensibilite(preds_yolo, preds_ref, classes_svm, images, *couts)
     FICHIER_EVALUATION.write_text(json.dumps(resultats, indent=1), encoding="utf-8")
     return resultats
 
@@ -236,6 +283,7 @@ def afficher(resultats: dict) -> None:
     print(f"\n  {'Modèle':<18} {'seuil':>7} {'coût €':>8} {'€/tôle':>7} {'manquées':>9} {'confus.':>8} "
           f"{'fausses zones':>14}")
     lignes = [(nom, r["seuil"]) for nom, r in resultats["yolo"].items()]
+    lignes += [(f"hybride {nom[5:]}", r["seuil"]) for nom, r in resultats["hybride"].items()]
     lignes.append(("référence (SVM)", resultats["reference"]["cout"] | {"seuil": None}))
     for nom, r in lignes:
         seuil = "—" if r["seuil"] is None else f"{r['seuil']:.3f}"
@@ -245,6 +293,27 @@ def afficher(resultats: dict) -> None:
     print(f"  {'YOLO, 3 graines':<18} {'':>7} {_moy([r['cout_total'] for r in y]):>8}  €/tôle "
           f"{_moy([r['cout_par_tole'] for r in y])} ; manquées {_moy([r['toles_manquees'] for r in y])} ; "
           f"confusions {_moy([r['confusions'] for r in y])} ; fausses zones {_moy([r['fausses_zones'] for r in y])}")
+    h = [r["seuil"] for r in resultats["hybride"].values()]
+    print(f"  {'hybride, 3 graines':<18} {'':>7} {_moy([r['cout_total'] for r in h]):>8}  €/tôle "
+          f"{_moy([r['cout_par_tole'] for r in h])} ; manquées {_moy([r['toles_manquees'] for r in h])} ; "
+          f"confusions {_moy([r['confusions'] for r in h])} ; fausses zones {_moy([r['fausses_zones'] for r in h])}")
+    print("  (hybride : boîtes et seuil de YOLO, type de la tôle par le SVM ; configuration ajoutée après avoir vu "
+          "la validation)")
+
+    print("\nSensibilité aux coûts (seuils rechoisis à chaque fois ; coût moyen des 3 graines pour YOLO et l'hybride) :")
+    for cas in resultats["sensibilite"]:
+        d, fa, cf = cas["couts"]
+        classement = " < ".join(cas["classement"])
+        print(f"  défaut {d:>4} €, fausse zone {fa:>2} €, confusion {cf} € : seuils YOLO "
+              + " / ".join(f"{x:.3f}" for x in cas["seuils_yolo"]) + " ; hybride "
+              + " / ".join(f"{x:.3f}" for x in cas["seuils_hybride"])
+              + f" ; YOLO manquées {cas['manquees_yolo']}")
+        print("      coûts moyens : " + ", ".join(f"{k} {v:.0f} €" for k, v in cas["cout_moyen"].items())
+              + f" ; classement {classement}")
+    reference_cas = next(x["classement"] for x in resultats["sensibilite"] if tuple(x["couts"]) == tuple(c.values()))
+    changes = [x["couts"] for x in resultats["sensibilite"] if x["classement"] != reference_cas]
+    print(f"  Classement du barème : {' < '.join(reference_cas)} ; "
+          + ("il ne change dans aucun cas." if not changes else f"il change pour les coûts {changes}."))
 
     print("\nClassification par tôle (YOLO : classe de la boîte au score le plus haut) :")
     cls = {nom: r["classification"] for nom, r in resultats["yolo"].items()}
@@ -268,11 +337,13 @@ def afficher(resultats: dict) -> None:
     afficher_matrice("Référence, SVM seul", cls["référence, SVM seul"])
 
 
-def evaluer_test(images_test, cout_defaut=None, cout_fausse_alerte=None, cout_confusion=None) -> dict:
+def evaluer_test(images_test, cout_defaut=None, cout_fausse_alerte=None, cout_confusion=None,
+                 hybride: bool = False) -> dict:
     """Applique aux images que test_final.py lui passe les seuils retenus sur la validation, SANS rien régler.
 
     Les coûts par défaut viennent de config.py ; ils doivent être ceux avec lesquels les seuils ont été choisis
-    (sinon le seuil ne serait plus celui du coût minimal).
+    (sinon le seuil ne serait plus celui du coût minimal). hybride=True ajoute le système hybride (boîtes de YOLO,
+    type par le SVM) à ses seuils de validation : à décider dans test_final.py AVANT de lancer le test.
     """
     sauve = json.loads(FICHIER_EVALUATION.read_text(encoding="utf-8"))
     couts = (config.TOLES_COUT_DEFAUT_LIVRE if cout_defaut is None else cout_defaut,
@@ -282,13 +353,17 @@ def evaluer_test(images_test, cout_defaut=None, cout_fausse_alerte=None, cout_co
         raise ValueError(f"Coûts {couts} différents de ceux du réglage {sauve['couts']} : relancer "
                          "`uv run python -m projet.toles.evaluation` sur la validation d'abord.")
     vrais = verites(images_test)
-    sortie = {"yolo": {}}
+    sortie = {"yolo": {}, "hybride": {}}
+    preds_ref, classes_svm = predire_reference(images_test)
     for nom, r in sauve["yolo"].items():
         preds = predire_yolo(nom, images_test)
         sortie["yolo"][nom] = {"seuil": r["seuil"]["seuil"],
                                "cout": cout_toles(preds, images_test, *couts, seuil=r["seuil"]["seuil"]),
                                "classification": classification(vrais, classes_par_tole(preds))}
-    preds_ref, classes_svm = predire_reference(images_test)
+        if hybride:
+            seuil_h = sauve["hybride"][nom]["seuil"]["seuil"]
+            sortie["hybride"][nom] = {"seuil": seuil_h, "cout": cout_toles(predictions_hybrides(preds, classes_svm),
+                                                                           images_test, *couts, seuil=seuil_h)}
     sortie["reference"] = {"cout": cout_toles(preds_ref, images_test, *couts, seuil=1.0),
                            "classification_svm": classification(vrais, classes_svm)}
     return sortie
