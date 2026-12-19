@@ -143,6 +143,13 @@ Recalcul depuis le dépôt (`projet/cache/essais_yolo/scratches15_{surech,augm,c
 uv run python -m projet.run --etape rares
 ```
 
+Les 9 essais se regénèrent à partir des poids versionnés (mesure sur la validation, CPU, quelques secondes par
+essai ; il faut `donnees/NEU/` pour reconstruire les jeux YOLO) ; ils redonnent les fichiers versionnés à l'octet près :
+
+```
+uv run python -c "from projet.rares.solutions import *; from projet.toles.detecteur import enregistrer_essai; [enregistrer_essai(nom_variante(g, s), preparer_solution(g, s)) for s in SOLUTIONS for g in GRAINES]"
+```
+
 - (a) **Lecture de la règle.** La règle fixée avant la mesure ne précisait pas quel écart-type comparer à l'écart
   entre les deux meilleures solutions. augm (AP scratches 0.7700 ± 0.0148) devance surech (0.7597 ± 0.0089) de
   0.0103. Quatre lectures possibles :
