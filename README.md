@@ -63,10 +63,10 @@ uv run python -m projet.run
   et calculs longs) et vérifie qu'elles redonnent les chiffres de validation de `projet/journal.md`. Il ne refait
   aucun choix. Il se termine par les résultats sur le test, produits par `projet/test_final.py`.
 - `--etape toles`, `--etape rares` ou `--etape pompes` ne lance qu'une partie.
-- `--reentrainer` refait les grilles de la référence des tôles et l'entraînement de l'autoencodeur des pompes,
-  puis le choix du seuil des pompes (quelques minutes sur CPU). Les entraînements YOLO (environ 25 min de GPU
-  chacun) restent dans le code (`projet/toles/detecteur.py`, `projet/rares/`) mais ne sont pas relancés par le
-  pipeline.
+- `--reentrainer` refait les grilles de la référence des tôles, les seuils des tôles au coût minimal,
+  l'entraînement de l'autoencodeur des pompes, puis le choix du seuil des pompes (quelques minutes sur CPU). Les
+  entraînements YOLO (environ 25 min de GPU chacun) restent dans le code (`projet/toles/detecteur.py`,
+  `projet/rares/`) mais ne sont pas relancés par le pipeline.
 - Une étape qui échoue (par exemple NEU-DET absent) n'arrête pas les suivantes ; le bilan final indique l'étape
   en échec et la durée de chacune.
 
@@ -75,6 +75,7 @@ Chaque partie se relance aussi seule, avec ses réglages sur la validation :
 | Commande | Ce qu'elle refait |
 |---|---|
 | `uv run python -m projet.toles.reference_svm --reregler` | grilles du SVM et de la localisation classique, comparaison avec YOLO |
+| `uv run python -m projet.toles.evaluation` | seuils de YOLO et de l'hybride au coût minimal, coûts et sensibilité (tôles) |
 | `uv run python -m projet.pompes.reference` | grille de la référence des pompes (ACP, Isolation Forest) |
 | `uv run python -m projet.pompes.autoencodeur` | grille des autoencodeurs (Conv1D, LSTM) |
 | `uv run python -m projet.pompes.evaluation` | seuil et k des pompes au coût minimal (`--graines` : 3 graines de l'autoencodeur) |
@@ -87,6 +88,7 @@ Chaque partie se relance aussi seule, avec ses réglages sur la validation :
   | Fichier | Contenu |
   |---|---|
   | `toles_yolo_graines.csv` | mAP@0.5 de YOLO, global et par classe, moyenne ± écart-type sur 3 graines (validation) |
+  | `toles_couts.csv` | coût par tôle de YOLO, de l'hybride et de la référence, au seuil du coût minimal (validation) |
   | `rares_<solution>.csv` | défaut rare : AP complet, réduit à 15 images, et perte, par classe (validation) |
   | `pompes_validation.csv` | pompes, expérience par expérience : anomalie vue, délai, fausses alertes (validation) |
   | `run.log` | toute la sortie, dont les résultats sur le test |
