@@ -14,6 +14,10 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   minimise le coût total sur la validation parmi tous les scores observés ; à égalité, le seuil le plus bas (il
   protège mieux contre le défaut livré, l'erreur la plus chère). La classe d'une tôle est celle de son image (même
   étiquette que le SVM) ; la règle « tout type présent » n'est affichée qu'en complément.
+- **Défauts rares, choix de la solution (19/12/2026, écrite après les 9 entraînements et avant la comparaison des
+  solutions (Ultralytics choisit best.pt sur la validation et affiche le mAP global pendant l'entraînement))** :
+  solution retenue = meilleure AP scratches moyenne (3 graines, validation). Si l'écart avec la
+  suivante est inférieur à un écart-type, on retient la plus simple dans l'ordre surech < augm < copypaste.
 
 ## Expériences
 
@@ -68,6 +72,18 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
 | 17/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, sans solution | DL | scratches réduit à 15 images d'entraînement (base) | 1 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1115 s ; liste `projet/cache/rares/scratches15_g1.json` | AP@0.5 scratches | 0.713 | — | — | p1-rares-base | non (condition « réduit » de #13) | mAP@0.5 = 0.729 ; AP@0.5 par classe : crazing 0.424, inclusion 0.787, patches 0.938, pitted_surface 0.888, rolled-in_scale 0.627, scratches 0.713 ; mAP@0.5:0.95 = 0.421. Perte scratches face au complet de même graine : +0.192 |
 | 17/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, sans solution | DL | scratches réduit à 15 images d'entraînement (base) | 2 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1101 s ; liste `projet/cache/rares/scratches15_g2.json` | AP@0.5 scratches | 0.711 | — | — | p1-rares-base | non (condition « réduit » de #13) | mAP@0.5 = 0.747 ; AP@0.5 par classe : crazing 0.583, inclusion 0.742, patches 0.940, pitted_surface 0.876, rolled-in_scale 0.631, scratches 0.711 ; mAP@0.5:0.95 = 0.433. Perte scratches face au complet de même graine : +0.167 |
 | 17/12/2026 | Adem | P2 rares | **Synthèse** complet / réduit (base), graines 0, 1, 2 | DL | complet / scratches 15 | 0, 1, 2 | imgsz 416, 100 epochs | perte d'AP@0.5 scratches (complet - réduit), moyenne ± écart-type (ddof=1) | 0.171 ± 0.020 | — | — | p1-rares-base | mesure de la perte | AP@0.5 scratches : complet 0.892 ± 0.014, réduit 0.721 ± 0.016 ; pertes par graine +0.153 / +0.192 / +0.167. mAP@0.5 : complet 0.763 ± 0.018, réduit 0.734 ± 0.012, perte 0.030 ± 0.026 (+0.059 / +0.021 / +0.008). Perte des autres classes : crazing -0.003 ± 0.150, inclusion 0.048 ± 0.032, patches -0.011 ± 0.034, pitted_surface -0.032 ± 0.025, rolled-in_scale 0.003 ± 0.017 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution surech (suréchantillonnage) | DL | scratches réduit à 15 images d'entraînement + surech (288 boîtes scratches en entraînement) | 0 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1434 s ; poids `scratches15_surech_g0.pt` | AP@0.5 scratches | 0.768 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.754 ; AP@0.5 par classe : crazing 0.560, inclusion 0.770, patches 0.955, pitted_surface 0.840, rolled-in_scale 0.634, scratches 0.768 ; mAP@0.5:0.95 = 0.412. Gain scratches face à la base de même graine : +0.028 ; perte face au complet : +0.124 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution surech (suréchantillonnage) | DL | scratches réduit à 15 images d'entraînement + surech (312 boîtes scratches en entraînement) | 1 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1389 s ; poids `scratches15_surech_g1.pt` | AP@0.5 scratches | 0.761 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.748 ; AP@0.5 par classe : crazing 0.526, inclusion 0.756, patches 0.951, pitted_surface 0.884, rolled-in_scale 0.610, scratches 0.761 ; mAP@0.5:0.95 = 0.424. Gain scratches face à la base de même graine : +0.048 ; perte face au complet : +0.144 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution surech (suréchantillonnage) | DL | scratches réduit à 15 images d'entraînement + surech (300 boîtes scratches en entraînement) | 2 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1334 s ; poids `scratches15_surech_g2.pt` | AP@0.5 scratches | 0.750 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.731 ; AP@0.5 par classe : crazing 0.501, inclusion 0.749, patches 0.915, pitted_surface 0.835, rolled-in_scale 0.632, scratches 0.750 ; mAP@0.5:0.95 = 0.426. Gain scratches face à la base de même graine : +0.040 ; perte face au complet : +0.127 |
+| 19/12/2026 | Adem | P2 rares | **Synthèse** solution surech, graines 0, 1, 2 | DL | scratches 15 + surech | 0, 1, 2 | imgsz 416, 100 epochs | AP@0.5 scratches, moyenne ± écart-type (ddof=1) | 0.760 ± 0.009 | — | — | p1-rares-solutions | **oui** (règle : égalité avec augm dans le bruit, la plus simple) | gain face à la base +0.028 / +0.048 / +0.040 -> 0.039 ± 0.010, soit 23% de la perte de la base (0.171) regagnée ; mAP@0.5 0.744 ± 0.012 (écart à la base 0.011 ± 0.024) ; boîtes scratches en entraînement 288 / 312 / 300 ; écart à la base des autres classes : crazing 0.052 ± 0.117, inclusion -0.003 ± 0.025, patches 0.004 ± 0.026, pitted_surface -0.032 ± 0.025, rolled-in_scale 0.005 ± 0.024 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution augm (augmentation ciblée) | DL | scratches réduit à 15 images d'entraînement + augm (288 boîtes scratches en entraînement) | 0 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1289 s ; poids `scratches15_augm_g0.pt` | AP@0.5 scratches | 0.757 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.744 ; AP@0.5 par classe : crazing 0.540, inclusion 0.782, patches 0.955, pitted_surface 0.826, rolled-in_scale 0.602, scratches 0.757 ; mAP@0.5:0.95 = 0.426. Gain scratches face à la base de même graine : +0.018 ; perte face au complet : +0.135 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution augm (augmentation ciblée) | DL | scratches réduit à 15 images d'entraînement + augm (312 boîtes scratches en entraînement) | 1 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1311 s ; poids `scratches15_augm_g1.pt` | AP@0.5 scratches | 0.766 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.733 ; AP@0.5 par classe : crazing 0.460, inclusion 0.753, patches 0.960, pitted_surface 0.864, rolled-in_scale 0.592, scratches 0.766 ; mAP@0.5:0.95 = 0.428. Gain scratches face à la base de même graine : +0.053 ; perte face au complet : +0.139 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution augm (augmentation ciblée) | DL | scratches réduit à 15 images d'entraînement + augm (300 boîtes scratches en entraînement) | 2 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1315 s ; poids `scratches15_augm_g2.pt` | AP@0.5 scratches | 0.786 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.746 ; AP@0.5 par classe : crazing 0.524, inclusion 0.751, patches 0.951, pitted_surface 0.887, rolled-in_scale 0.579, scratches 0.786 ; mAP@0.5:0.95 = 0.425. Gain scratches face à la base de même graine : +0.075 ; perte face au complet : +0.091 |
+| 19/12/2026 | Adem | P2 rares | **Synthèse** solution augm, graines 0, 1, 2 | DL | scratches 15 + augm | 0, 1, 2 | imgsz 416, 100 epochs | AP@0.5 scratches, moyenne ± écart-type (ddof=1) | 0.770 ± 0.015 | — | — | p1-rares-solutions | non (égalité avec surech dans le bruit ; surech est plus simple) | gain face à la base +0.018 / +0.053 / +0.075 -> 0.049 ± 0.029, soit 29% de la perte de la base (0.171) regagnée ; mAP@0.5 0.741 ± 0.007 (écart à la base 0.007 ± 0.011) ; boîtes scratches en entraînement 288 / 312 / 300 ; écart à la base des autres classes : crazing 0.031 ± 0.087, inclusion 0.001 ± 0.032, patches 0.019 ± 0.007, pitted_surface -0.027 ± 0.038, rolled-in_scale -0.029 ± 0.025 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution copypaste (copy-paste) | DL | scratches réduit à 15 images d'entraînement + copypaste (189 boîtes scratches en entraînement) | 0 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1318 s ; poids `scratches15_copypaste_g0.pt` | AP@0.5 scratches | 0.644 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.722 ; AP@0.5 par classe : crazing 0.553, inclusion 0.794, patches 0.960, pitted_surface 0.801, rolled-in_scale 0.582, scratches 0.644 ; mAP@0.5:0.95 = 0.405. Gain scratches face à la base de même graine : -0.095 ; perte face au complet : +0.248 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution copypaste (copy-paste) | DL | scratches réduit à 15 images d'entraînement + copypaste (191 boîtes scratches en entraînement) | 1 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1319 s ; poids `scratches15_copypaste_g1.pt` | AP@0.5 scratches | 0.607 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.713 ; AP@0.5 par classe : crazing 0.571, inclusion 0.751, patches 0.915, pitted_surface 0.855, rolled-in_scale 0.579, scratches 0.607 ; mAP@0.5:0.95 = 0.391. Gain scratches face à la base de même graine : -0.107 ; perte face au complet : +0.299 |
+| 19/12/2026 | Adem | P2 rares | YOLOv8n (COCO → NEU), réglage A, solution copypaste (copy-paste) | DL | scratches réduit à 15 images d'entraînement + copypaste (190 boîtes scratches en entraînement) | 2 | imgsz 416, 100 epochs, batch 16, amp off, GPU RTX 4070 ; 1324 s ; poids `scratches15_copypaste_g2.pt` | AP@0.5 scratches | 0.465 | — | — | p1-rares-solutions | voir synthèse | mAP@0.5 = 0.682 ; AP@0.5 par classe : crazing 0.495, inclusion 0.762, patches 0.892, pitted_surface 0.820, rolled-in_scale 0.660, scratches 0.465 ; mAP@0.5:0.95 = 0.396. Gain scratches face à la base de même graine : -0.245 ; perte face au complet : +0.412 |
+| 19/12/2026 | Adem | P2 rares | **Synthèse** solution copypaste, graines 0, 1, 2 | DL | scratches 15 + copypaste | 0, 1, 2 | imgsz 416, 100 epochs | AP@0.5 scratches, moyenne ± écart-type (ddof=1) | 0.572 ± 0.094 | — | — | p1-rares-solutions | non (pire que la base réduite) | gain face à la base -0.095 / -0.107 / -0.245 -> -0.149 ± 0.084, soit -87% de la perte de la base (0.171) regagnée ; mAP@0.5 0.706 ± 0.021 (écart à la base -0.028 ± 0.033) ; boîtes scratches en entraînement 189 / 191 / 190 ; écart à la base des autres classes : crazing 0.062 ± 0.131, inclusion 0.008 ± 0.039, patches -0.014 ± 0.039, pitted_surface -0.060 ± 0.029, rolled-in_scale -0.014 ± 0.039 |
 | 17/12/2026 | Adem | P1 tôles | SVM RBF, descripteurs texture (40 valeurs) | Réf. | complet | 0 (`REF_GRAINE`) | StandardScaler + SVC RBF ; grille C [0.1, 1, 10, 100, 1000] × gamma [0.1, 0.3, 1, 3, 10] / dimension ; meilleur : C = 10, gamma = 1 / dim | accuracy (classification, 120 images) | 0.992 | — | — | p1-svm | **oui** | min de la grille 0.817 ; égalité départagée par le modèle le plus simple (moins de descripteurs, C puis gamma plus petits), règle écrite avant la grille ; rappel par classe : crazing 1.000, inclusion 1.000, patches 1.000, pitted_surface 1.000, rolled-in_scale 1.000, scratches 0.950 (1 scratches prise pour inclusion) |
 | 17/12/2026 | Adem | P1 tôles | SVM RBF, descripteurs hog (1764 valeurs) | Réf. | complet | 0 (`REF_GRAINE`) | StandardScaler + SVC RBF ; grille C [0.1, 1, 10, 100, 1000] × gamma [0.1, 0.3, 1, 3, 10] / dimension ; meilleur : C = 10, gamma = 1 / dim | accuracy (classification, 120 images) | 0.917 | — | — | p1-svm | non | min de la grille 0.325 ; égalité départagée par le modèle le plus simple (moins de descripteurs, C puis gamma plus petits), règle écrite avant la grille |
 | 17/12/2026 | Adem | P1 tôles | SVM RBF, descripteurs hog+texture (1804 valeurs) | Réf. | complet | 0 (`REF_GRAINE`) | StandardScaler + SVC RBF ; grille C [0.1, 1, 10, 100, 1000] × gamma [0.1, 0.3, 1, 3, 10] / dimension ; meilleur : C = 10, gamma = 0.3 / dim | accuracy (classification, 120 images) | 0.967 | — | — | p1-svm | non | min de la grille 0.342 ; égalité départagée par le modèle le plus simple (moins de descripteurs, C puis gamma plus petits), règle écrite avant la grille |
@@ -132,6 +148,87 @@ uv run python -c "from projet.toles.detecteur import comparaison_rares; comparai
   permettent pas de conclure.
 - (d) Même avec 15 images, scratches reste à 0.721 d'AP@0.5, au-dessus de crazing et rolled-in_scale avec toutes
   leurs images : la perte que les solutions de #12 doivent regagner est de 0.171 en moyenne.
+
+## Notes sur les défauts rares, solutions (19/12/2026)
+
+Recalcul depuis le dépôt (`projet/cache/essais_yolo/scratches15_{surech,augm,copypaste}_g*.json`, écrits par
+`detecteur.enregistrer_essai`, sans réentraîner) :
+
+```
+uv run python -m projet.run --etape rares
+```
+
+Les 9 essais se regénèrent à partir des poids versionnés (mesure sur la validation, CPU, quelques secondes par
+essai ; il faut `donnees/NEU/` pour reconstruire les jeux YOLO) ; ils redonnent les fichiers versionnés à l'octet près :
+
+```
+uv run python -c "from projet.rares.solutions import *; from projet.toles.detecteur import enregistrer_essai; [enregistrer_essai(nom_variante(g, s), preparer_solution(g, s)) for s in SOLUTIONS for g in GRAINES]"
+```
+
+- (a) **Lecture de la règle.** La règle fixée avant la comparaison des solutions ne précisait pas quel écart-type
+  comparer à l'écart entre les deux meilleures solutions. augm (AP scratches 0.7700 ± 0.0148) devance surech
+  (0.7597 ± 0.0089) de 0.0103. Quatre lectures possibles :
+
+  | Écart-type comparé à 0.0103 | Valeur | Écart inférieur ? | Solution retenue |
+  |---|---|---|---|
+  | celui de la meilleure (augm) | 0.0148 | oui | surech |
+  | celui de la suivante (surech) | 0.0089 | non | augm |
+  | le plus grand des deux | 0.0148 | oui | surech |
+  | celui de la différence appariée augm - surech, graine par graine (-0.011 / +0.006 / +0.036) | 0.0237 | oui | surech |
+
+  Trois lectures sur quatre donnent surech. **Lecture retenue : la différence appariée.** Les deux solutions
+  partagent les mêmes graines, donc les mêmes 15 images de scratches et le même hasard d'entraînement : la
+  comparaison est appariée, et c'est la dispersion de la différence qui dit si l'écart dépasse le bruit.
+  0.010 < 0.024 : égalité dans le bruit, la règle retient la plus simple, **surech**. Ce choix de lecture a été
+  fait après avoir vu les résultats : il est écrit ici pour qu'on puisse en juger.
+- (b) Tableau des solutions (validation, 3 graines, moyenne ± écart-type ddof=1 ; gain = solution - base de même
+  graine ; part regagnée = gain moyen / perte moyenne de la base, 0.171) :
+
+  | Solution | AP@0.5 scratches | mAP@0.5 | Gain scratches face à la base | Part de la perte regagnée | Boîtes scratches en entraînement (g0 / g1 / g2) |
+  |---|---|---|---|---|---|
+  | base (rappel) | 0.721 ± 0.016 | 0.734 ± 0.012 | — | — | 24 / 26 / 25 |
+  | surech | 0.760 ± 0.009 | 0.744 ± 0.012 | +0.039 ± 0.010 | 23 % | 288 / 312 / 300 |
+  | augm | 0.770 ± 0.015 | 0.741 ± 0.007 | +0.049 ± 0.029 | 29 % | 288 / 312 / 300 |
+  | copypaste | 0.572 ± 0.094 | 0.706 ± 0.021 | -0.149 ± 0.084 | -87 % | 189 / 191 / 190 |
+
+  **Part de la perte regagnée : deux définitions.** Celle retenue pour le rapport est le gain moyen divisé par la
+  perte moyenne de la base (23 / 29 / -87 %), comme `test_final.py` (branche p2-test-final). En complément, la
+  moyenne des rapports graine par graine, gain / perte de la même graine (pertes de la base : 0.153 / 0.192 /
+  0.167), avec son écart-type (ddof=1) ; les deux chiffres diffèrent de moins d'un point :
+
+  | Solution | Part par graine (g0 / g1 / g2) | Moyenne ± écart-type | Gain moyen / perte moyenne (rapport) |
+  |---|---|---|---|
+  | surech | 18.6 % / 24.8 % / 23.7 % | 22.4 % ± 3.3 % | 22.6 % |
+  | augm | 11.5 % / 27.7 % / 45.2 % | 28.2 % ± 16.8 % | 28.6 % |
+  | copypaste | -62.4 % / -55.5 % / -147.1 % | -88.3 % ± 51.0 % | -87.4 % |
+
+  L'écart-type montre l'instabilité d'augm : de 11 % à 45 % de la perte regagnée selon la graine, contre 19 % à
+  25 % pour surech.
+
+- (c) Effet sur les autres classes (AP@0.5 solution - base, même graine) :
+
+  | Solution | crazing | inclusion | patches | pitted_surface | rolled-in_scale |
+  |---|---|---|---|---|---|
+  | surech | +0.052 ± 0.117 | -0.003 ± 0.025 | +0.004 ± 0.026 | -0.032 ± 0.025 | +0.005 ± 0.024 |
+  | augm | +0.031 ± 0.087 | +0.001 ± 0.032 | +0.019 ± 0.007 | -0.027 ± 0.038 | -0.029 ± 0.025 |
+  | copypaste | +0.062 ± 0.131 | +0.008 ± 0.039 | -0.014 ± 0.039 | -0.060 ± 0.029 | -0.014 ± 0.039 |
+
+  La plupart de ces écarts sont du même ordre que le bruit par classe (20 images de validation par classe). Seuls
+  des écarts de même signe aux trois graines sont à noter : avec augm, rolled-in_scale baisse et patches monte ;
+  avec surech et avec copypaste, pitted_surface baisse.
+- (d) **Conclusion.** surech et augm sont à égalité dans le bruit, et aucune ne regagne plus d'un tiers de la perte
+  (23 % et 29 %) : avec 15 images, l'AP de scratches reste à environ 0.76-0.77, contre 0.892 avec toutes ses
+  images. copypaste est pire que la base réduite aux 3 graines (gain -0.095 / -0.107 / -0.245).
+- (e) Les solutions n'ont pas le même nombre de boîtes scratches en entraînement : environ 300 pour surech et augm,
+  environ 190 pour copypaste (25 pour la base). La comparaison porte donc sur des méthodes à budget de boîtes
+  différent, pas seulement sur la façon de fabriquer les exemples ; copypaste perd malgré environ 7 fois plus de
+  boîtes que la base.
+- (f) Comme pour la base, best.pt est choisi sur la validation puis mesuré sur elle : ces valeurs sont un peu
+  optimistes. La mesure non biaisée sera celle du test final.
+- (g) Les essais ont été mesurés sur CPU (environnement uv du projet) ; la même fonction redonne à l'octet près
+  les 3 essais de la base déjà versionnés. La durée (`duree_s`) des solutions est le temps cumulé de la dernière
+  epoch dans le results.csv d'Ultralytics ; on n'a pas pu vérifier que celle de la base vient de la même source
+  (son dossier d'entraînement n'est plus là) : les durées ne se comparent qu'en ordre de grandeur.
 
 ## Notes sur la référence sans deep learning des tôles (17/12/2026)
 

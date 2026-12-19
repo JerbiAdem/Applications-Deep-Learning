@@ -1,0 +1,8 @@
+{
+ "jeu": "scratches15_surech_g1",
+ "epochs": 100,
+ "imgsz": 416,
+ "graine": 1,
+ "fraction": 1.0,
+ "poids_depart": "yolov8n.pt"
+}
