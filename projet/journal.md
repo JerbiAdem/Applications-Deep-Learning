@@ -10,6 +10,10 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
   par classe, un écart de 0,01-0,02 est du bruit. Ce réglage unique servira à tous les entraînements YOLO du
   projet, référence complète comprise. L'essai B (640 px) n'est pas lancé : le budget GPU va aux défauts rares
   (environ 12 entraînements conditions × graines).
+- **Tôles, seuil au coût minimal (19/12/2026, écrite avant le balayage)** : chaque YOLO a son seuil, celui qui
+  minimise le coût total sur la validation parmi tous les scores observés ; à égalité, le seuil le plus bas (il
+  protège mieux contre le défaut livré, l'erreur la plus chère). La classe d'une tôle est celle de son image (même
+  étiquette que le SVM) ; la règle « tout type présent » n'est affichée qu'en complément.
 
 ## Expériences
 
@@ -80,6 +84,16 @@ sur la validation ; rien ici ne concerne le test, qui n'est lu qu'une fois par `
 | 19/12/2026 | Jawad | Pompes | Isolation Forest | Réf. | entraînement = normal (anomaly-free + 2 débuts) | 0 | idem ; fenêtre d'avance de 60 s au lieu de 10 s | coût par événement (panne non vue 10 000 €, intervention inutile 300 €), alerte jusqu'à 60 s avant l'anomalie = détection, 16 expériences | 0 / 16 anomalies manquées, 24 fausses alertes (8,3 / h), délai médian -12 s, 9 anomalies « vues » en avance | 7 200 € | score >= 0,5274, k = 3 | p3-couts | non | avances dues au hasard, voir note (b) |
 | 19/12/2026 | Jawad | Pompes | Autoencodeur Conv1D | DL | entraînement = normal (anomaly-free + 2 débuts) | 0 | recalage 30 s, fenêtre 32 s (#15) ; règle k fenêtres consécutives, k dans {1, 3, 5, 10, 20} | coût par événement (panne non vue 10 000 €, intervention inutile 300 €), alerte jusqu'à 10 s avant l'anomalie = détection, 16 expériences | 3 / 16 anomalies manquées, 13 fausses alertes (4,5 / h), délai médian 62 s (max 243 s) | 33 900 € | score >= 0,2040, k = 3 | p3-couts | non | plus cher que la référence ; même choix pour les rapports 10, 50 et 200 |
 | 19/12/2026 | Jawad | Pompes | Autoencodeur Conv1D, **3 graines** | DL | entraînement = normal (anomaly-free + 2 débuts) | 0, 1, 2 | recalage 30 s, fenêtre 32 s, 30 époques (#15) | AP fenêtres, mêmes instants (hasard 0,372) ; coût comme ci-dessus | 0,642 ± 0,004 (0,644, 0,637, 0,645) | 33 900 € / 35 400 € / 33 300 € | — | p3-couts | — | à égalité avec la référence (0,649) en AP ; plus cher qu'elle en coût pour les 3 graines |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet.pt`, seuil au coût minimal | DL | complet | 0 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 2154 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 600 € | 5.00 €/tôle | 0.233 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 2 (règle « tout type présent » : 1), fausses zones 100 ; 5.00 €/tôle. Au seuil du F1 maximal (0.45) : 4730 € (manquées 9). Classification par tôle (boîte au score le plus haut) : accuracy 0.983 (tout type présent : 0.992) ; rappel par classe : crazing 1.000, inclusion 0.950, patches 1.000, pitted_surface 0.950, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet_g1.pt`, seuil au coût minimal | DL | complet | 1 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 1847 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 700 € | 5.83 €/tôle | 0.247 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 4 (règle « tout type présent » : 2), fausses zones 100 ; 5.83 €/tôle. Au seuil du F1 maximal (0.45) : 8335 € (manquées 16). Classification par tôle (boîte au score le plus haut) : accuracy 0.967 (tout type présent : 0.983) ; rappel par classe : crazing 1.000, inclusion 0.900, patches 0.950, pitted_surface 0.950, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | YOLOv8n `yolo_complet_g2.pt`, seuil au coût minimal | DL | complet | 2 | 416 px, NMS agnostique, conf ≥ 0.01 ; balayage de 2486 seuils (tous les scores observés) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 970 € | 8.08 €/tôle | 0.181 | p1-evaluation | **oui** (seuil propre à ce modèle) | manquées 0, confusions 5 (règle « tout type présent » : 4), fausses zones 144 ; 8.08 €/tôle. Au seuil du F1 maximal (0.45) : 8375 € (manquées 16). Classification par tôle (boîte au score le plus haut) : accuracy 0.958 (tout type présent : 0.967) ; rappel par classe : crazing 1.000, inclusion 0.900, patches 1.000, pitted_surface 0.850, rolled-in_scale 1.000, scratches 1.000 |
+| 19/12/2026 | Adem | P1 tôles | **Synthèse** YOLO, seuil au coût minimal, graines 0, 1, 2 | DL | complet | 0, 1, 2 | seuils 0.233 / 0.247 / 0.181 ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total moyen ± écart-type (ddof=1) | 756.7 ± 191.4 € | 6.31 ± 1.59 €/tôle | — | p1-evaluation | mesure de référence | coûts 600 / 700 / 970 € ; manquées 0.0 ± 0.0, confusions 3.7 ± 1.5, fausses zones 114.7 ± 25.4 ; accuracy par tôle 0.969 ± 0.013 |
+| 19/12/2026 | Adem | P1 tôles | Référence (SVM texture + localisation classique), même barème | Réf. | complet | 0 (`REF_GRAINE`) | réglages retenus de reference_svm.json ; pas de score : un seul point de fonctionnement ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 1775 € | 14.79 €/tôle | — | p1-evaluation | — | manquées 2, confusions 1 (règle « tout type présent » : 1), fausses zones 145 ; 14.79 €/tôle. SVM seul : accuracy 0.992 (tout type présent : 0.992) |
+| 19/12/2026 | Adem | P1 tôles | Hybride : boîtes de `yolo_complet.pt`, type de la tôle par le SVM retenu | DL + Réf. | complet | 0 | aucun entraînement ; seuil rechoisi au coût minimal (2154 seuils) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 550 € | 4.58 €/tôle | 0.233 | p1-evaluation | **configuration ajoutée APRÈS avoir vu les résultats de validation** (le SVM nomme mieux le défaut) ; à figer dans test_final.py avant le test | manquées 0, confusions 1, fausses zones 100 ; YOLO seul au même modèle : 600 € (2 confusions) |
+| 19/12/2026 | Adem | P1 tôles | Hybride : boîtes de `yolo_complet_g1.pt`, type de la tôle par le SVM retenu | DL + Réf. | complet | 1 | aucun entraînement ; seuil rechoisi au coût minimal (1847 seuils) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 550 € | 4.58 €/tôle | 0.247 | p1-evaluation | **configuration ajoutée APRÈS avoir vu les résultats de validation** (le SVM nomme mieux le défaut) ; à figer dans test_final.py avant le test | manquées 0, confusions 1, fausses zones 100 ; YOLO seul au même modèle : 700 € (4 confusions) |
+| 19/12/2026 | Adem | P1 tôles | Hybride : boîtes de `yolo_complet_g2.pt`, type de la tôle par le SVM retenu | DL + Réf. | complet | 2 | aucun entraînement ; seuil rechoisi au coût minimal (2486 seuils) ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total (120 tôles) | 770 € | 6.42 €/tôle | 0.181 | p1-evaluation | **configuration ajoutée APRÈS avoir vu les résultats de validation** (le SVM nomme mieux le défaut) ; à figer dans test_final.py avant le test | manquées 0, confusions 1, fausses zones 144 ; YOLO seul au même modèle : 970 € (5 confusions) |
+| 19/12/2026 | Adem | P1 tôles | **Synthèse** hybride, graines 0, 1, 2 | DL + Réf. | complet | 0, 1, 2 | seuils 0.233 / 0.247 / 0.181 ; coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), passés en paramètres (PR #38) | coût total moyen ± écart-type (ddof=1) | 623.3 ± 127.0 € | 5.19 ± 1.06 €/tôle | — | p1-evaluation | **configuration ajoutée APRÈS avoir vu les résultats de validation** (le SVM nomme mieux le défaut) ; à figer dans test_final.py avant le test | coûts 550 / 550 / 770 € contre YOLO seul 600 / 700 / 970 € : gain 50 / 150 / 200 € par graine (moyenne 133 €), qui vient des confusions (YOLO 2 / 4 / 5, hybride 1 / 1 / 1) |
+| 19/12/2026 | Adem | P1 tôles | **Sensibilité aux coûts** (YOLO, hybride, référence) | DL / Réf. | complet | 0, 1, 2 | fausse zone 2 / 5 / 20 € (défaut 500), défaut livré 200 / 2000 € (zone 5), confusion 50 ; seuils rechoisis à chaque fois | classement des coûts moyens | hybride < YOLO < référence | — | — | p1-evaluation | classement inchangé dans les 5 cas | défaut 500 / zone 2 € : YOLO 413, hybride 279, réf. 1340 €, seuils YOLO 0.233 / 0.247 / 0.181; défaut 500 / zone 5 € : YOLO 757, hybride 623, réf. 1775 €, seuils YOLO 0.233 / 0.247 / 0.181; défaut 500 / zone 20 € : YOLO 2123, hybride 1990, réf. 3950 €, seuils YOLO 0.233 / 0.247 / 0.279; défaut 200 / zone 5 € : YOLO 693, hybride 560, réf. 1175 €, seuils YOLO 0.233 / 0.247 / 0.279; défaut 2000 / zone 5 € : YOLO 757, hybride 623, réf. 4775 €, seuils YOLO 0.233 / 0.247 / 0.181 |
 
 ## Notes sur la synthèse des graines (réglage A, 16/12/2026)
 
@@ -181,3 +195,48 @@ uv run python -m projet.pompes.evaluation
   réglage : ces coûts sont optimistes, le test tranchera. Avec 16 anomalies, une de plus ou de moins vaut 10 000 €.
 - (g) Limite : le recalage suppose que chaque essai démarre en fonctionnement normal. En usine, il faudrait
   étalonner à chaque redémarrage de la pompe.
+
+## Notes sur l'évaluation des tôles par les coûts (19/12/2026)
+
+Coûts 500 / 5 / 50 € (défaut livré / fausse zone / confusion), d'abord passés en paramètres en attendant la PR #38,
+puis lus dans config.py après sa fusion : mêmes seuils et mêmes coûts, toles_evaluation.json inchangé.
+`uv run python -m projet.toles.evaluation` refait tout sur la validation en 110 s (mesuré le 19/12/2026, CPU
+i7-14650HX, `uv run` compris ; le module affiche 73 s de calcul).
+
+- (a) Au coût minimal, YOLO ne laisse passer aucune tôle de validation (0 manquée sur 120, pour les 3 graines),
+  avec un seuil bas (0.181 à 0.247) : un défaut livré coûte autant que 100 fausses zones. Son coût vient surtout des
+  fausses zones : 100 × 5 = 500 € sur les 600 € de `yolo_complet`.
+- (b) Au seuil du F1 maximal (0.45, celui de reference_svm), `yolo_complet` laisserait passer 9 tôles et coûterait
+  4730 € au lieu de 600 € (8335 et 8375 € pour les graines 1 et 2, 16 tôles manquées chacune). Le seuil choisi par
+  les coûts change donc nettement la décision.
+- (c) Coût moyen de YOLO sur 3 graines : 756.7 ± 191.4 € (6.31 ± 1.59 €/tôle), contre 1775 € (14.79 €/tôle) pour la
+  référence, qui laisse passer 2 tôles (1000 €) et produit 145 fausses zones (725 €).
+- (d) Pour nommer le défaut d'une tôle, le SVM (0.992) fait au moins aussi bien que YOLO (0.969 ± 0.013, classe de
+  la boîte au score le plus haut). L'apport de YOLO est dans la localisation, pas dans le type.
+- (e) 7 tôles de validation sur 120 (73 sur 1080 en entraînement) portent des défauts de deux types (souvent une
+  inclusion en plus) : patches_188, patches_249, pitted_surface_261, scratches_118, scratches_210, scratches_229,
+  scratches_230. L'hypothèse « un seul type par tôle » est donc fausse dans 6 % des cas. Avec la règle « tout type
+  présent », les confusions de YOLO au seuil retenu passent de 2 / 4 / 5 à 1 / 2 / 4 ; celle du SVM reste à 1.
+- (f) Limite majeure : NEU-DET n'a aucune tôle saine. Les fausses alertes sur tôle saine, majoritaires sur une vraie
+  ligne, ne sont pas mesurées ; avec un seuil aussi bas, elles seraient sans doute nombreuses. Une tôle dont toutes
+  les boîtes tombent à côté du défaut compte comme signalée (pas comme manquée), avec ses fausses zones.
+- (g) Le seuil est choisi et mesuré sur les mêmes 120 tôles : ces coûts sont optimistes ; la mesure non biaisée est
+  celle du test final (evaluer_test, sans réglage).
+- (h) Le seuil retenu se cale juste sous le meilleur score de la tôle la plus difficile de la validation
+  (rolled-in_scale_226 pour la graine 0 : 0.2343 ; crazing_229 : 0.2466 ; crazing_36 : 0.1825) : c'est le seuil le
+  plus haut qui ne laisse passer aucune tôle. Il dépend donc d'une seule image, et une tôle de test plus difficile
+  serait manquée. C'est aussi pourquoi il bouge peu avec les coûts (sensibilité ci-dessous).
+
+## Notes sur la sensibilité aux coûts et le système hybride (19/12/2026)
+
+- (a) Sensibilité : seuils rechoisis sur la validation pour une fausse zone à 2, 5 et 20 € (défaut livré 500) puis
+  un défaut livré à 200 et 2000 € (fausse zone 5). Le classement hybride < YOLO < référence ne change dans aucun
+  des 5 cas. Les seuils de YOLO restent 0.233 / 0.247 / 0.181, sauf pour la graine 2 quand une fausse zone coûte
+  20 € ou un défaut livré 200 € (0.279, une tôle alors laissée passer). Avec un défaut à 2000 €, le coût de YOLO ne
+  change pas (aucune tôle manquée) et celui de la référence monte à 4775 € (ses 2 tôles manquées).
+- (b) Hybride (boîtes et seuil de YOLO, type par le SVM) : **configuration ajoutée après avoir vu les résultats de
+  validation**, à figer dans test_final.py avant le test (option `hybride=True` de evaluer_test). Aucun
+  entraînement. Coût 623.3 ± 127.0 € contre 756.7 ± 191.4 € pour YOLO seul : gain de 50 / 150 / 200 € selon la
+  graine, qui vient uniquement des confusions (YOLO 2 / 4 / 5, hybride 1 / 1 / 1 : l'erreur du SVM). Le gain est de
+  même signe aux 3 graines, mais plus petit que l'écart entre graines de YOLO, et il a été vu sur la même
+  validation que celle qui l'a suggéré : à confirmer sur le test.
