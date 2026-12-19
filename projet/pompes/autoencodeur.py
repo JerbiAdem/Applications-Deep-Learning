@@ -79,9 +79,12 @@ class AutoencodeurLSTM(nn.Module):
         return self.sortie(sortie)
 
 
-def construire(architecture):
-    """Crée un modèle neuf. La graine est fixée juste avant : les poids initiaux en dépendent."""
-    tp.fixer_graine(config.POMPES_GRAINE)
+def construire(architecture, graine=config.POMPES_GRAINE):
+    """Crée un modèle neuf. La graine est fixée juste avant : les poids initiaux et l'ordre des lots en dépendent.
+
+    D'autres graines ne servent qu'à mesurer la dispersion du modèle retenu (evaluation.py), jamais à le choisir.
+    """
+    tp.fixer_graine(graine)
     canaux = len(donnees.CAPTEURS)
     return AutoencodeurConv(canaux) if architecture == "Conv1D" else AutoencodeurLSTM(canaux)
 

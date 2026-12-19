@@ -1,15 +1,16 @@
 # Projet Usine 4.0 — Applications du Deep Learning (ING3 IA, CY Tech)
 
-> Brouillon d'organisation pour le groupe. Les sections marquées **À COMPLÉTER** doivent être
-> réécrites avec nos mots avant le rendu (ce README est noté).
+Deux systèmes pour une usine : inspection des tôles d'acier (NEU-DET : type et position des défauts, y compris un
+défaut rare appris sur 15 images) et surveillance des pompes (SKAB : détection d'anomalies sur les capteurs). Tous
+les choix sont faits sur la validation et chiffrés en euros ; le test n'est lu qu'une fois, à la fin.
 
 ## Membres
 
 | Rôle | Membre | GitHub | Partie |
 |---|---|---|---|
-| P1 | Adem (nom à compléter) | JerbiAdem | Inspection des tôles (NEU-DET) |
-| P2 | Aziz (nom à compléter) | amasmoudi-tech | Défauts rares (15 images) + protocole de test |
-| P3 | Jawad (nom à compléter) | jawhrz | Pompes (SKAB) + pipeline et reproductibilité |
+| P1 | Adem JERBI | JerbiAdem | Inspection des tôles (NEU-DET) |
+| P2 | Aziz MASMOUDI | amasmoudi-tech | Défauts rares (15 images), coûts et protocole de test |
+| P3 | Jawad HARIZI | jawhrz | Pompes (SKAB), pipeline et reproductibilité |
 
 ## Installation
 
@@ -22,7 +23,8 @@
    curl -LsSf https://astral.sh/uv/install.sh | sh
    ```
 
-2. Cloner le dépôt et créer l'environnement (uv installe aussi la bonne version de Python) :
+2. Cloner le dépôt et créer l'environnement (uv installe aussi la bonne version de Python ; quelques minutes la
+   première fois, le temps de télécharger PyTorch) :
 
    ```bash
    git clone https://github.com/JerbiAdem/Applications-Deep-Learning
@@ -30,24 +32,67 @@
    uv sync
    ```
 
-3. NEU-DET : rechercher « NEU-DET » sur Kaggle (compte gratuit), choisir une version qui contient les images
-   **et** les annotations `.xml`, et décompresser le tout dans `donnees/NEU/` à la racine du dépôt.
-4. SKAB se télécharge automatiquement au premier lancement (`tp.charger_skab()`).
+   Le dépôt est privé : accepter d'abord l'invitation de collaborateur reçue sur GitHub, puis cloner en étant
+   connecté à ce compte.
+
+3. NEU-DET (le seul jeu à télécharger à la main) : télécharger sur Kaggle (compte gratuit) l'archive
+   que nous avons vérifiée, https://www.kaggle.com/datasets/zy12345/neudet (dossiers `NEU-DET/IMAGES` et
+   `NEU-DET/ANNOTATIONS` : 1 800 images et leurs annotations `.xml`). Une autre version complète convient aussi. La
+   décompresser dans `donnees/NEU/` à la racine du dépôt (le rangement en sous-dossiers n'a pas d'importance). Le
+   découpage entraînement / validation / test est figé par nom d'image dans `projet/cache/decoupage_neu.json` : il ne dépend
+   pas de l'archive. Pour vérifier l'archive (quelques secondes) :
+
+   ```bash
+   uv run python -m projet.toles.donnees
+   ```
+
+   La commande doit afficher « Boîtes de validation et de test conformes aux valeurs attendues : OK. »
+
+4. SKAB se télécharge tout seul dans `donnees/skab/` au premier lancement.
 
 ## Lancer le pipeline
 
 ```bash
-uv run python -m projet.run --etape tout
+uv run python -m projet.run
 ```
 
-- Durée mesurée sur une machine de l'école : **À COMPLÉTER** (objectif < 15 min à partir des sauvegardes).
-- `--reentrainer` refait les entraînements (plusieurs heures sur CPU).
-- Les sauvegardes (`projet/modeles/` : poids retenus, `projet/cache/` : calculs longs) sont versionnées : le
-  pipeline les recharge au lieu de réentraîner.
+- **Durée : environ 1 min** pour tout le pipeline (tôles, défauts rares, pompes) sur un portable récent, sans GPU
+  nécessaire, à partir des sauvegardes du dépôt (mesuré le 19/12/2026 : 25 s sur un Intel i7-14650HX, 63 s sur un
+  Apple M5 en CPU, sur un clone neuf).
+- Le pipeline recharge les sauvegardes versionnées (`projet/modeles/` : poids retenus, `projet/cache/` : réglages
+  et calculs longs) et vérifie qu'elles redonnent les chiffres de validation de `projet/journal.md`. Il ne refait
+  aucun choix. Il se termine par les résultats sur le test, produits par `projet/test_final.py`.
+- `--etape toles`, `--etape rares` ou `--etape pompes` ne lance qu'une partie.
+- `--reentrainer` refait les grilles de la référence des tôles et l'entraînement de l'autoencodeur des pompes,
+  puis le choix du seuil des pompes (quelques minutes sur CPU). Les entraînements YOLO (environ 25 min de GPU
+  chacun) restent dans le code (`projet/toles/detecteur.py`, `projet/rares/`) mais ne sont pas relancés par le
+  pipeline.
+- Une étape qui échoue (par exemple NEU-DET absent) n'arrête pas les suivantes ; le bilan final indique l'étape
+  en échec et la durée de chacune.
+
+Chaque partie se relance aussi seule, avec ses réglages sur la validation :
+
+| Commande | Ce qu'elle refait |
+|---|---|
+| `uv run python -m projet.toles.reference_svm --reregler` | grilles du SVM et de la localisation classique, comparaison avec YOLO |
+| `uv run python -m projet.pompes.reference` | grille de la référence des pompes (ACP, Isolation Forest) |
+| `uv run python -m projet.pompes.autoencodeur` | grille des autoencodeurs (Conv1D, LSTM) |
+| `uv run python -m projet.pompes.evaluation` | seuil et k des pompes au coût minimal (`--graines` : 3 graines de l'autoencodeur) |
 
 ## Où sont les résultats
 
-`projet/sorties/` (un fichier CSV par étape) et `projet/rapport.pdf`.
+- `projet/sorties/` (régénéré à chaque lancement, non versionné) : un CSV par étape et `run.log`, copie de tout ce
+  que le pipeline affiche.
+
+  | Fichier | Contenu |
+  |---|---|
+  | `toles_yolo_graines.csv` | mAP@0.5 de YOLO, global et par classe, moyenne ± écart-type sur 3 graines (validation) |
+  | `rares_<solution>.csv` | défaut rare : AP complet, réduit à 15 images, et perte, par classe (validation) |
+  | `pompes_validation.csv` | pompes, expérience par expérience : anomalie vue, délai, fausses alertes (validation) |
+  | `run.log` | toute la sortie, dont les résultats sur le test |
+
+- `projet/journal.md` : toutes les expériences de validation, avec les règles de décision fixées avant les résultats.
+- `projet/rapport.pdf` : le rapport pour la direction de l'usine.
 
 ## Architecture du dépôt
 
@@ -61,17 +106,17 @@ projet/
   journal.md        trace des expériences de validation
   toles/            NEU-DET : référence SVM, YOLO, classifieur (P1)
   rares/            réduction à 15 images, solutions           (P2)
-  pompes/           SKAB : référence, autoencodeur             (P3)
+  pompes/           SKAB : référence, autoencodeur, seuil      (P3)
   modeles/ cache/   sauvegardes versionnées (poids, calculs longs) ; sorties/ non versionné
   rapport.pdf
-prenom_nom/         TD de chaque membre (.py + __marimo__/*.html)
+prenom_nom/         TD de chaque membre (.py + __marimo__/*.html) : adem_jerbi/, aziz_masmoudi/, jawad_harizi/
 outils/, pyproject.toml, uv.lock   viennent du dépôt du cours : ne pas modifier
 ```
 
 ## Règles de travail
 
 - **Le test n'est lu qu'une fois**, par `projet/test_final.py`, à la date prévue. Tous les choix se font sur la validation.
-- Un seul découpage NEU : `tp.decoupage_neu()`. SKAB : découpage par expérience, statistiques sur l'entraînement seul.
+- Un seul découpage NEU, figé dans `projet/cache/decoupage_neu.json` et lu par `projet/toles/donnees.py`. SKAB : découpage par expérience, statistiques sur l'entraînement seul.
 - Une branche par tâche (`p1-svm`, `p2-reduction`, ...), une PR par issue (`Closes #n`), relue par un autre membre.
 - Chaque expérience de validation est notée dans `projet/journal.md` (preuve qu'aucun réglage n'est fait sur le test).
 - Petits commits réguliers avec son propre compte : l'historique est noté.
