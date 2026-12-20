@@ -8,9 +8,10 @@ modèle retenu) sont ceux écrits dans le cache. Les résultats vont dans projet
 run.log, copie de tout ce qui s'affiche).
 
 --reentrainer refait ce qui est faisable en une commande : les grilles de la référence des tôles (environ 25 s), les
-seuils des tôles au coût minimal (environ 75 s) et l'autoencodeur des pompes (quelques minutes sur CPU), puis le choix du seuil des pompes. Les entraînements
-YOLO (environ 25 min de GPU chacun) se relancent depuis toles/detecteur.py et rares/ : ils sont dans le code,
-mais trop longs pour le pipeline.
+seuils des tôles au coût minimal (environ 75 s), les prédictions YOLO de la référence des défauts rares (environ
+30 à 75 s) et l'autoencodeur des pompes (quelques minutes sur CPU), puis le choix du seuil des pompes. Les
+entraînements YOLO (environ 25 min de GPU chacun) se relancent depuis toles/detecteur.py et rares/ : ils sont dans
+le code, mais trop longs pour le pipeline.
 
 Le test n'est lu que par test_final.py, appelé en dernier. Une étape qui échoue (par exemple NEU-DET absent de
 donnees/NEU/) n'empêche pas les suivantes ; la commande se termine alors avec un code d'erreur.
@@ -103,7 +104,8 @@ def couts_toles(reentrainer):
 
 
 def etape_rares(reentrainer):
-    """P2 : perte sur la classe rare (15 images), sans solution puis avec chaque solution déjà entraînée."""
+    """P2 : perte sur la classe rare (15 images), sans solution puis avec chaque solution déjà entraînée, puis la
+    référence sans deep learning (SVM) en mode réduit."""
     from projet.rares.reduction import GRAINES, nom_variante
     from projet.rares.solutions import SOLUTIONS
     from projet.toles import detecteur
@@ -121,6 +123,29 @@ def etape_rares(reentrainer):
                            "reduit": moyenne_ecart(r["reduit"])["moyenne"],
                            "perte": perte["moyenne"], "perte_ecart_type": perte["ecart_type"]})
         ecrire_csv(f"rares_{solution}", lignes)
+    print()
+    rares_svm(reentrainer)
+
+
+def rares_svm(reentrainer):
+    """SVM de texture complet, réduit, + class_weight et + prototypes, contre YOLO avec la même métrique (rappel
+    scratches et accuracy par tôle). Le SVM est toujours réentraîné (quelques secondes) et doit redonner
+    rares_svm.json ; les prédictions YOLO sont relues du cache, sauf avec --reentrainer (environ 30 s à 75 s)."""
+    from projet.rares import reference_svm
+
+    resultats = reference_svm.evaluer_validation(recalculer_yolo=reentrainer)
+    reference_svm.afficher(resultats)
+    lignes = []
+    for famille in ("svm", "yolo"):
+        for variante, par_graine in resultats[famille].items():
+            rappel = moyenne_ecart([r["rappel_par_classe"][resultats["classe_rare"]] for r in par_graine])
+            accuracy = moyenne_ecart([r["accuracy"] for r in par_graine])
+            retenue = variante == (resultats["choix"]["retenue"] if famille == "svm" else resultats["solution_yolo"])
+            lignes.append({"systeme": f"{famille} {variante}", "retenu": retenue,
+                           f"rappel_{resultats['classe_rare']}": rappel["moyenne"],
+                           f"rappel_{resultats['classe_rare']}_ecart_type": rappel["ecart_type"],
+                           "accuracy": accuracy["moyenne"], "accuracy_ecart_type": accuracy["ecart_type"]})
+    ecrire_csv("rares_svm", lignes)
 
 
 def etape_pompes(reentrainer):
