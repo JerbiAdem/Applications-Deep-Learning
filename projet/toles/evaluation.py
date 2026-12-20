@@ -1,26 +1,13 @@
-"""Évaluation des tôles par les coûts : seuil de YOLO au coût minimal, référence au même barème, tri par tôle.
+"""Évaluation des tôles par les coûts : seuil de YOLO au coût minimal (validation), référence au même barème.
 
-Modélisation du coût (NEU-DET ne contient AUCUNE tôle saine : chaque image a au moins un défaut, donc une fausse
-alerte « par tôle » n'existe pas dans nos données). Pour chaque tôle, avec les boîtes gardées au seuil :
-- aucune boîte : la tôle passe, le défaut est livré -> cout_defaut ;
-- au moins une boîte, mais la boîte au score le plus haut n'a pas la classe de la tôle : la tôle est écartée mais
-  orientée vers le mauvais traitement -> cout_confusion ;
-- chaque boîte qui ne recouvre aucun défaut réel (IoU < 0.5 avec toutes les boîtes vraies, quelle que soit leur
-  classe) : une zone réinspectée pour rien -> cout_fausse_alerte.
-Limite majeure : on ne mesure pas les fausses alertes sur des tôles saines, que la ligne verra pourtant en majorité.
+Coût par tôle (NEU-DET n'a aucune tôle saine, donc pas de fausse alerte « par tôle ») :
+- aucune boîte gardée : défaut livré -> cout_defaut
+- meilleure boîte de la mauvaise classe : mauvais traitement -> cout_confusion
+- chaque boîte sans défaut réel dessous (IoU < 0.5) : zone réinspectée pour rien -> cout_fausse_alerte
+Limite : les fausses alertes sur tôles saines ne sont pas mesurées.
 
-Classe d'une tôle : celle de l'image (nom du fichier), la même étiquette que pour le SVM. Ce n'est pas toujours le
-seul type présent : 7 tôles de validation sur 120 (73 sur 1080 en entraînement) portent aussi des boîtes d'un autre
-type (souvent inclusion). On affiche donc en complément la règle « tout type présent » (pas de confusion si la
-classe de la meilleure boîte est annotée quelque part sur la tôle), sans l'utiliser pour choisir le seuil.
-
-Pourquoi le balayage du seuil est fait ici et non avec couts.seuil_cout_minimal : celui-ci ne connaît que deux
-erreurs binaires (FN, FP) par exemple. Ici une tôle a trois issues (manquée, confondue, bien triée) plus un nombre
-de fausses zones : c'est ce qui permet d'utiliser le coût de confusion. Le principe est le même : on essaie tous
-les scores observés comme seuils, sur la VALIDATION seulement.
-
-Ce module ne lit jamais le test : evaluer_test(images_test) applique les seuils déjà choisis aux images que
-test_final.py lui passe, sans rien régler.
+On ne passe pas par couts.seuil_cout_minimal car il ne gère que FN / FP, pas la confusion.
+Le test n'est lu que via evaluer_test, appelée par test_final.py.
 """
 import json
 import statistics
@@ -35,30 +22,28 @@ import tp_utils as tp
 from projet.toles import reference_svm
 from projet.toles.donnees import preparer_yolo
 
-# Modèles YOLO évalués : le retenu (graine 0) et ses deux répétitions, pour donner moyenne ± écart-type.
+# 3 graines pour avoir moyenne ± écart-type
 MODELES_YOLO = ("yolo_complet", "yolo_complet_g1", "yolo_complet_g2")
 SEUIL_IOU = 0.5
-# Seuils retenus sur la validation et résultats de validation. Chemin défini ici et non dans config.py pour ne
-# pas entrer en conflit avec la PR des coûts (#38) ; à y déplacer ensuite si on veut.
-FICHIER_EVALUATION = config.CACHE / "toles_evaluation.json"
-AUCUNE = -1  # « classe » d'une tôle sur laquelle le détecteur ne met aucune boîte
+FICHIER_EVALUATION = config.CACHE / "toles_evaluation.json"  # seuils choisis sur la validation
+AUCUNE = -1  # tôle sans aucune boîte
 
 
 # ==========================================================================
 # 1. Vérités et prédictions
 # ==========================================================================
 def classe_image(image) -> int:
-    """Classe d'une tôle : celle du nom de l'image (crazing_12.jpg -> crazing), comme pour le SVM."""
+    """crazing_12.jpg -> crazing (même étiquette que le SVM)."""
     return next(i for i, c in enumerate(tp.NEU_CLASSES) if Path(image).stem.startswith(c))
 
 
 def verites(images) -> list:
-    """Par image : (boîtes vraies (n, 4), classe de la tôle, types présents). Annotations du jeu YOLO (labels/)."""
+    """Par image : (boîtes vraies, classe de la tôle, types présents)."""
     sortie = []
     for im in images:
         boites, classes = tp.lire_annotations(im)
         classe, presents = classe_image(im), set(classes.tolist())
-        # Garde-fou : le type qui donne son nom à l'image doit être annoté dessus, sinon l'étiquette est douteuse.
+        # le type du nom de fichier doit être annoté sur l'image
         if classe not in presents:
             raise ValueError(f"{im} : aucune boîte {tp.NEU_CLASSES[classe]}, types annotés {sorted(presents)}.")
         sortie.append((boites, classe, presents))
@@ -66,21 +51,14 @@ def verites(images) -> list:
 
 
 def predire_yolo(nom: str, images) -> list:
-    """Par image : (boîtes (n, 4), scores (n,), classes (n,)) de projet/modeles/<nom>.pt, dès conf 0.01.
-
-    Le seuil est appliqué ensuite (balayage). NMS agnostique, comme dans reference_svm : deux boîtes de classes
-    différentes sur la même zone compteraient sinon une fausse zone de trop. Les tôles à plusieurs types (6 %)
-    n'en souffrent pas tant que leurs défauts ne se recouvrent pas.
-    """
+    """(boîtes, scores, classes) par image, conf 0.01 : le vrai seuil est choisi après.
+    NMS agnostique sinon 2 boîtes de classes différentes au même endroit = une fausse zone en trop."""
     modele = tp.charger_yolo(str(config.MODELES / f"{nom}.pt"))
     return tp.predictions_yolo(modele, images, conf=0.01, taille=416, agnostique=True)
 
 
 def predire_reference(images) -> tuple:
-    """Référence sans deep learning : (prédictions au même format que YOLO, classes du SVM par tôle).
-
-    Toutes ses boîtes ont le score 1.0 (elle n'a pas de score) : un seul point de fonctionnement.
-    """
+    """Référence au format YOLO + classes SVM. Pas de score donc tout à 1.0 (un seul seuil possible)."""
     modele = reference_svm.entrainer_retenue()
     classes = reference_svm.predire_classes(modele, images)
     sortie = []
@@ -94,17 +72,14 @@ def predire_reference(images) -> tuple:
 # 2. Coût d'un jeu de prédictions
 # ==========================================================================
 def _recouvre(boites_pred, boites_vraies) -> np.ndarray:
-    """Pour chaque boîte prédite : recouvre-t-elle un défaut réel (IoU >= 0.5 avec au moins une boîte vraie) ?
-
-    Pas d'appariement un à un ici (contrairement au F1) : deux boîtes sur le même défaut ne coûtent pas une zone
-    réinspectée pour rien, l'opérateur regarde la même zone.
-    """
+    """Boîte prédite sur un vrai défaut (IoU >= 0.5) ? Pas d'appariement 1 à 1 comme pour le F1 : deux boîtes
+    sur le même défaut, l'opérateur regarde quand même la même zone."""
     return np.array([any(reference_svm.iou(p, v) >= SEUIL_IOU for v in boites_vraies) for p in boites_pred],
                     dtype=bool)
 
 
 def _issues(predictions, vrais, seuil: float) -> dict:
-    """Comptes par tôle au seuil donné : manquées, confondues, fausses zones (et confusions « tout type »)."""
+    """Manquées, confondues, fausses zones au seuil donné."""
     manquees, confusions, tout_type, fausses_zones = 0, 0, 0, 0
     for (b, s, c), (bv, classe, presents) in zip(predictions, vrais):
         garde = s >= seuil
@@ -113,7 +88,7 @@ def _issues(predictions, vrais, seuil: float) -> dict:
             continue
         meilleure = c[garde][np.argmax(s[garde])]
         confusions += int(meilleure != classe)
-        tout_type += int(meilleure not in presents)  # complément, jamais utilisé pour le seuil
+        tout_type += int(meilleure not in presents)  # juste affiché, pas utilisé pour le seuil
         fausses_zones += int((~_recouvre(b[garde], bv)).sum())
     return {"toles_manquees": manquees, "confusions": confusions, "fausses_zones": fausses_zones,
             "confusions_tout_type": tout_type}
@@ -126,7 +101,7 @@ def _chiffrer(issues: dict, n_toles: int, cout_defaut, cout_fausse_alerte, cout_
 
 
 def cout_toles(predictions, images, cout_defaut, cout_fausse_alerte, cout_confusion, seuil: float = 0.0) -> dict:
-    """Coût total (€) et détail pour des prédictions [(boîtes, scores, classes)] par image, au seuil donné."""
+    """Coût total (€) et détail au seuil donné."""
     vrais = verites(images)
     return _chiffrer(_issues(predictions, vrais, seuil), len(vrais), cout_defaut, cout_fausse_alerte,
                      cout_confusion)
@@ -136,18 +111,15 @@ def cout_toles(predictions, images, cout_defaut, cout_fausse_alerte, cout_confus
 # 3. Seuil au coût minimal (validation)
 # ==========================================================================
 def seuil_cout_minimal(predictions, images, cout_defaut, cout_fausse_alerte, cout_confusion) -> dict:
-    """Essaie comme seuil chaque score observé (plus +inf : ne rien signaler) et garde le coût minimal.
-
-    Entre deux scores observés, les boîtes gardées ne changent pas : aucun autre seuil ne peut faire mieux.
-    À égalité de coût, on garde le seuil le plus BAS : il garde plus de boîtes, donc protège mieux contre le
-    défaut livré, l'erreur la plus chère (règle fixée avant de regarder les résultats).
-    """
+    """Teste chaque score observé comme seuil (+inf = rien signaler), garde le coût min.
+    Entre deux scores rien ne change donc ça suffit. En cas d'égalité on prend le seuil le plus bas
+    (plus de boîtes, moins de défauts livrés)."""
     vrais = verites(images)
     candidats = np.unique(np.concatenate([s for _, s, _ in predictions] + [[np.inf]]))
-    # Le recouvrement d'une boîte ne dépend pas du seuil : calculé une fois, puis chaque seuil ne fait que compter.
+    # ne dépend pas du seuil, on le calcule une fois
     recouvre = [_recouvre(b, bv) for (b, _, _), (bv, _, _) in zip(predictions, vrais)]
     meilleur = None
-    for seuil in candidats:  # croissants : le premier minimum strict est le seuil le plus bas
+    for seuil in candidats:  # ordre croissant -> premier min = seuil le plus bas
         manquees = confusions = fausses = 0
         for (b, s, c), (_, classe, _), rec in zip(predictions, vrais, recouvre):
             garde = s >= seuil
@@ -160,8 +132,7 @@ def seuil_cout_minimal(predictions, images, cout_defaut, cout_fausse_alerte, cou
                       len(vrais), cout_defaut, cout_fausse_alerte, cout_confusion)
         if meilleur is None or r["cout_total"] < meilleur["cout_total"]:
             meilleur = r | {"seuil": float(seuil)}
-    # Recompté au seuil retenu avec _issues, qui ajoute le complément « tout type présent » ; les deux calculs
-    # doivent donner le même coût (garde-fou contre une divergence entre le balayage et cout_toles).
+    # on recompte avec _issues pour vérifier qu'on retombe sur le même coût
     final = _chiffrer(_issues(predictions, vrais, meilleur["seuil"]), len(vrais), cout_defaut, cout_fausse_alerte,
                       cout_confusion)
     if final["cout_total"] != meilleur["cout_total"]:
@@ -173,13 +144,12 @@ def seuil_cout_minimal(predictions, images, cout_defaut, cout_fausse_alerte, cou
 # 4. Classification par tôle
 # ==========================================================================
 def classes_par_tole(predictions) -> np.ndarray:
-    """Classe d'une tôle selon un détecteur : celle de sa boîte au score le plus haut (AUCUNE s'il n'en a pas)."""
+    """Classe de la boîte au meilleur score (AUCUNE si pas de boîte)."""
     return np.array([int(c[np.argmax(s)]) if len(s) else AUCUNE for _, s, c in predictions])
 
 
 def classification(vrais, y_pred) -> dict:
-    """Accuracy, rappel par classe et matrice de confusion (colonne en plus : aucune boîte), par rapport à la
-    classe de l'image ; plus l'accuracy « tout type présent » en complément."""
+    """Accuracy, rappel par classe, matrice (dernière colonne = aucune boîte)."""
     y_vrai, y_pred = np.array([classe for _, classe, _ in vrais]), np.asarray(y_pred)
     etiquettes = list(range(len(tp.NEU_CLASSES))) + [AUCUNE]
     mc = confusion_matrix(y_vrai, y_pred, labels=etiquettes)[: len(tp.NEU_CLASSES)]
@@ -198,19 +168,17 @@ def afficher_matrice(nom: str, resultat: dict) -> None:
 # ==========================================================================
 # 5. Système hybride : boîtes de YOLO, type de la tôle donné par le SVM
 # ==========================================================================
-# Ajouté APRÈS avoir vu la validation (le SVM nomme mieux le défaut que YOLO : 0.992 contre 0.969). Aucun
-# entraînement : on réutilise les deux modèles retenus. Son seuil est rechoisi au coût minimal sur la validation ;
-# la configuration doit être figée dans test_final.py avant le test.
+# Ajouté après avoir vu la validation (SVM 0.992 vs YOLO 0.969 en classification), pas de nouvel entraînement.
 def predictions_hybrides(predictions, classes_svm) -> list:
-    """Mêmes boîtes et scores que YOLO, mais toutes les boîtes d'une tôle prennent la classe prédite par le SVM."""
+    """Boîtes et scores de YOLO, classe donnée par le SVM."""
     return [(b, s, np.full(len(s), int(k))) for (b, s, _), k in zip(predictions, classes_svm)]
 
 
 # ==========================================================================
-# 6. Sensibilité aux coûts (comme pompes/evaluation.py) : un coût change, les autres restent ceux du barème
+# 6. Sensibilité aux coûts : on change un coût à la fois
 # ==========================================================================
-FAUSSES_ZONES_ESSAYEES = (2, 5, 20)   # € par zone réinspectée pour rien, défaut livré au barème
-DEFAUTS_ESSAYES = (200, 2000)         # € par tôle défectueuse livrée, fausse zone au barème
+FAUSSES_ZONES_ESSAYEES = (2, 5, 20)
+DEFAUTS_ESSAYES = (200, 2000)
 
 
 def _classement(couts_systemes: dict) -> list:
@@ -219,11 +187,8 @@ def _classement(couts_systemes: dict) -> list:
 
 def sensibilite(preds_yolo: dict, preds_ref, classes_svm, images, cout_defaut, cout_fausse_alerte,
                 cout_confusion) -> list:
-    """Pour chaque jeu de coûts : seuils rechoisis sur la validation, coûts, et classement des trois systèmes.
-
-    Le classement compare le coût moyen des 3 graines de YOLO et de l'hybride au coût de la référence. Il sert à
-    savoir si la conclusion tient quand nos hypothèses de coût sont fausses d'un facteur 2 à 4.
-    """
+    """Rechoisit les seuils pour chaque jeu de coûts et classe les 3 systèmes : est-ce que la conclusion
+    tient si nos coûts sont faux d'un facteur 2 à 4 ?"""
     cas = [(cout_defaut, fa, cout_confusion) for fa in FAUSSES_ZONES_ESSAYEES]
     cas += [(d, cout_fausse_alerte, cout_confusion) for d in DEFAUTS_ESSAYES]
     sortie = []
@@ -248,8 +213,7 @@ def images_val() -> list:
 
 
 def evaluer_validation(cout_defaut, cout_fausse_alerte, cout_confusion) -> dict:
-    """Règle le seuil de chaque YOLO et de chaque hybride sur la validation, chiffre la référence, étudie la
-    sensibilité aux coûts, et sauvegarde le tout."""
+    """Seuils YOLO et hybride sur la validation, coût de la référence, sensibilité, sauvegarde JSON."""
     images = images_val()
     vrais = verites(images)
     couts = (cout_defaut, cout_fausse_alerte, cout_confusion)
@@ -339,12 +303,8 @@ def afficher(resultats: dict) -> None:
 
 def evaluer_test(images_test, cout_defaut=None, cout_fausse_alerte=None, cout_confusion=None,
                  hybride: bool = False) -> dict:
-    """Applique aux images que test_final.py lui passe les seuils retenus sur la validation, SANS rien régler.
-
-    Les coûts par défaut viennent de config.py ; ils doivent être ceux avec lesquels les seuils ont été choisis
-    (sinon le seuil ne serait plus celui du coût minimal). hybride=True ajoute le système hybride (boîtes de YOLO,
-    type par le SVM) à ses seuils de validation : à décider dans test_final.py AVANT de lancer le test.
-    """
+    """Applique les seuils de la validation aux images de test, sans rien régler.
+    Les coûts doivent être les mêmes que ceux du réglage (vérifié)."""
     sauve = json.loads(FICHIER_EVALUATION.read_text(encoding="utf-8"))
     couts = (config.TOLES_COUT_DEFAUT_LIVRE if cout_defaut is None else cout_defaut,
              config.TOLES_COUT_FAUSSE_ALERTE if cout_fausse_alerte is None else cout_fausse_alerte,
@@ -370,7 +330,6 @@ def evaluer_test(images_test, cout_defaut=None, cout_fausse_alerte=None, cout_co
 
 
 if __name__ == "__main__":
-    # Ne tourne qu'avec les coûts de config.py (PR #38). Tout est refait sur la validation (YOLO sur CPU).
     debut = time.time()
     afficher(evaluer_validation(config.TOLES_COUT_DEFAUT_LIVRE, config.TOLES_COUT_FAUSSE_ALERTE,
                                 config.TOLES_COUT_CONFUSION))
