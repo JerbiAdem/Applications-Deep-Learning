@@ -16,8 +16,10 @@ le code, mais trop longs pour le pipeline.
 Le test n'est lu que par test_final.py. Il a été lu une seule fois (première lecture enregistrée, avec sa date et son
 commit, dans projet/cache/test_final.json) : par défaut, l'étape test affiche ces résultats enregistrés, sans relire
 le test (quelques secondes). --verifier-test relance test_final.py, qui relit le test et vérifie que les chiffres
-sont identiques à la première lecture (plusieurs minutes : de 3 à 30 selon la machine). Une étape qui échoue (par exemple NEU-DET absent de
-donnees/NEU/) n'empêche pas les suivantes ; la commande se termine alors avec un code d'erreur.
+sont identiques à la première lecture (plusieurs minutes : de 3 à 30 selon la machine).
+
+Une étape qui échoue (par exemple NEU-DET absent de donnees/NEU/) n'empêche pas les suivantes ; la commande se
+termine alors avec un code d'erreur.
 
 Propriétaire : P3.
 """
