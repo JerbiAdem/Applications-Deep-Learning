@@ -49,8 +49,7 @@ projet/
   couts.py          seuil qui minimise le coût attendu, pour les 3 parties (Aziz)
   test_final.py     SEUL code qui lit le test, lancé une fois à J11        (Aziz)
   journal.md        trace des expériences de validation
-  toles/            donnees, reference_svm, detecteur, classifieur,
-                    evaluation, robustesse                                 (Adem)
+  toles/            donnees, reference_svm, detecteur, evaluation          (Adem)
   rares/            reduction, solutions, experiences                      (Aziz)
   pompes/           donnees, reference, autoencodeur, evaluation           (Jawad)
   modeles/ cache/   sauvegardes versionnées (poids, calculs longs) ; sorties/ non versionné
