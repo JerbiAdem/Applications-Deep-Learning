@@ -23,7 +23,7 @@ import pandas as pd
 from projet import config  # avant tp_utils : config ajoute outils/ au chemin
 import tp_utils as tp
 
-TEST_OUVERT = False
+TEST_OUVERT = True
 
 # ==========================================================================
 # Configuration pré-enregistrée (figée avant le test)
