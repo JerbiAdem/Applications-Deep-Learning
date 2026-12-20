@@ -56,12 +56,23 @@ les choix sont faits sur la validation et chiffrés en euros ; le test n'est lu 
 uv run python -m projet.run
 ```
 
-- **Durée : environ 1 min** pour tout le pipeline (tôles, défauts rares, pompes) sur un portable récent, sans GPU
-  nécessaire, à partir des sauvegardes du dépôt (mesuré le 19/12/2026 : 25 s sur un Intel i7-14650HX, 63 s sur un
-  Apple M5 en CPU, sur un clone neuf).
+- **Durée : environ 1 min** pour tout le pipeline (tôles, défauts rares, pompes, résultats du test) sur un
+  portable récent, sans GPU nécessaire, à partir des sauvegardes du dépôt : 24 s mesurées le 20/12/2026 sur un
+  Intel i5-1335U (25 s sur un Intel i7-14650HX et 63 s sur un Apple M5 le 19/12, avant l'ouverture du test).
 - Le pipeline recharge les sauvegardes versionnées (`projet/modeles/` : poids retenus, `projet/cache/` : réglages
   et calculs longs) et vérifie qu'elles redonnent les chiffres de validation de `projet/journal.md`. Il ne refait
-  aucun choix. Il se termine par les résultats sur le test, produits par `projet/test_final.py`.
+  aucun choix. Il se termine par les résultats sur le test : le test a été lu une seule fois par
+  `projet/test_final.py`, et sa première lecture est enregistrée (date et commit) dans
+  `projet/cache/test_final.json`. Par défaut, le pipeline affiche ces résultats sans relire le test.
+- `--verifier-test` relit le test avec `projet/test_final.py` et vérifie que chaque partie est « identique à la
+  première lecture ». C'est plus long, et la durée dépend beaucoup de la machine (pipeline complet, 20/12/2026) :
+
+  | Machine | `uv run python -m projet.run --verifier-test` |
+  |---|---|
+  | Apple M5 | 215 s (3 min 35) |
+  | Intel i7-14650HX, CPU | 823 s (13 min 43) |
+  | Intel i5-1335U, CPU | 1 782 s (29 min 42) |
+
 - `--etape toles`, `--etape rares` ou `--etape pompes` ne lance qu'une partie.
 - `--reentrainer` refait les grilles de la référence des tôles, les seuils des tôles au coût minimal, les
   prédictions YOLO de la référence des défauts rares, l'entraînement de l'autoencodeur des pompes, puis le choix du seuil des pompes (quelques minutes sur CPU). Les
@@ -93,6 +104,7 @@ Chaque partie se relance aussi seule, avec ses réglages sur la validation :
   | `rares_<solution>.csv` | défaut rare : AP complet, réduit à 15 images, et perte, par classe (validation) |
   | `rares_svm.csv` | défaut rare : SVM sans deep learning (complet, réduit, solutions) contre YOLO, rappel scratches et accuracy par tôle (validation) |
   | `pompes_validation.csv` | pompes, expérience par expérience : anomalie vue, délai, fausses alertes (validation) |
+  | `test_*.csv` | résultats sur le test (première lecture) : tôles, défauts rares, bilan des pompes ; `test_pompes.csv` (expérience par expérience) avec `--verifier-test` |
   | `run.log` | toute la sortie, dont les résultats sur le test |
 
 - `projet/journal.md` : toutes les expériences de validation, avec les règles de décision fixées avant les résultats.
