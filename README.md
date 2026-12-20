@@ -120,8 +120,8 @@ projet/
   couts.py          seuil minimisant le coût attendu           (P2)
   test_final.py     seul code qui lit le test, lancé une fois  (P2)
   journal.md        trace des expériences de validation
-  toles/            NEU-DET : référence SVM, YOLO, classifieur (P1)
-  rares/            réduction à 15 images, solutions           (P2)
+  toles/            NEU-DET : référence SVM, YOLO, évaluation par les coûts (P1)
+  rares/            réduction à 15 images, solutions, référence SVM   (P2)
   pompes/           SKAB : référence, autoencodeur, seuil      (P3)
   modeles/ cache/   sauvegardes versionnées (poids, calculs longs) ; sorties/ non versionné
   rapport.pdf
@@ -135,7 +135,7 @@ outils/, pyproject.toml, uv.lock   viennent du dépôt du cours : ne pas modifie
 - Un seul découpage NEU, figé dans `projet/cache/decoupage_neu.json` et lu par `projet/toles/donnees.py`. SKAB : découpage par expérience, statistiques sur l'entraînement seul.
 - Une branche par tâche (`p1-svm`, `p2-reduction`, ...), une PR par issue (`Closes #n`), relue par un autre membre.
 - Chaque expérience de validation est notée dans `projet/journal.md` (preuve qu'aucun réglage n'est fait sur le test).
-- Petits commits réguliers avec son propre compte : l'historique est noté.
+- Petits commits réguliers.
 
 ## Usage des outils d'IA
 
