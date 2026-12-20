@@ -1,0 +1,9 @@
+# Fichiers de compilation LaTeX ; le PDF final est copié dans projet/rapport.pdf
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+rapport.pdf

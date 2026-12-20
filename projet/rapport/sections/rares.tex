@@ -1,0 +1,44 @@
+\section{Défauts rares : apprendre un défaut avec 15 images}\label{sec:rares}
+% AZIZ (environ 2 pages). Plan détaillé : plan_rapport_P2.md. Chiffres : projet/journal.md.
+
+\subsection{Le problème pour l'usine}
+% Un défaut rare sur la ligne : une quinzaine d'images. Que perd le système, et peut-on le regagner ?
+
+\subsection{Protocole}
+% Rayures (scratches) réduites à 15 images d'entraînement seulement ; validation et test intacts ; 3 graines ;
+% mêmes réglages que le système complet ; chaque solution ramène les rayures à 180 images (comparaison équitable) ;
+% les 3 solutions en une phrase chacune.
+
+\subsection{Ce que coûte la rareté}
+% Précision de détection des rayures 0.892 -> 0.721 (perte 0.171 +/- 0.020) ; le score global ne baisse que de
+% 0.030 : il cache la perte sur le défaut rare.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{fig_rares_par_classe.pdf}
+\caption{Précision de détection par type de défaut, avec toutes les images (bleu) et avec seulement 15 images de
+rayures (orange), sur la validation (moyenne de 3 graines).}
+\end{figure}
+
+\subsection{Ce que les solutions font regagner}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{fig_rares_ap_scratches.pdf}
+\caption{Précision de détection des rayures sur la validation, pour chaque condition (3 graines).}
+\end{figure}
+% Suréchantillonnage 23 % de la perte regagnée, augmentation 29 % (égalité dans le bruit), copier-coller -87 %.
+% Retenu : suréchantillonnage (plus simple, plus stable) ; dire que la lecture de la règle a été précisée après
+% les résultats (journal, note (a)).
+% Paragraphe d'Adem à intégrer (#13 et #11) : référence sans deep learning en mode réduit (SVM 0.950 -> 0.650,
+% class_weight 0.867) ; YOLO garde le type de la tôle (rappel 1.000) et perd la localisation.
+
+\subsection{Résultats sur le test}
+% À remplir avec projet/sorties/test_rares_*.csv après l'ouverture du test.
+
+\subsection{Cas d'échec et limites}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{fig_rares_solutions_apercu.pdf}
+\caption{Exemples d'images d'entraînement fabriquées par les solutions (graine 0).}
+\end{figure}
+% Copier-coller pire que rien (pourquoi ?) ; aucune solution au-delà d'un tiers de la perte ; class_weight
+% fragile selon le tirage ; réglages fixés à l'avance ; 20 images de validation par type.

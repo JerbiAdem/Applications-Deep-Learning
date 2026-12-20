@@ -1,0 +1,25 @@
+\section{Ce que coûte une erreur}\label{sec:couts}
+% AZIZ (environ 1/2 page). Tableau des hypothèses (config.py) + une phrase de justification par ligne :
+\begin{table}[H]
+\centering
+\begin{tabular}{lr}
+\toprule
+Erreur & Coût retenu \\
+\midrule
+Tôle défectueuse livrée au client & 500 € \\
+Zone saine signalée pour rien (fausse alerte) & 5 € \\
+Défaut vu mais classé dans le mauvais type & 50 € \\
+Défaut rare livré au client & 2\,000 € \\
+Panne de pompe non vue & 10\,000 € \\
+Intervention inutile sur une pompe & 300 € \\
+\bottomrule
+\end{tabular}
+\caption{Hypothèses de coût, fixées à trois avant les mesures (\texttt{projet/config.py}).}
+\end{table}
+% À écrire :
+% - ce sont des ordres de grandeur, à remplacer par les chiffres réels de l'usine ;
+% - seul le rapport entre les coûts compte pour le seuil ; sensibilité testée (tôles : fausse zone 2 / 5 / 20 €,
+%   défaut 200 / 2 000 € ; pompes : rapports 10 / 33 / 50 / 200) : les classements ne changent pas ;
+% - principe du seuil : on essaie tous les seuils sur la validation et on garde le moins cher ;
+% - une rayure mal classée mais écartée coûte 50 € (confusion), pas 2 000 € (journal, référence des défauts rares,
+%   note (g)).

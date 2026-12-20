@@ -1,0 +1,39 @@
+% Rapport du projet Usine 4.0 : 10 pages au maximum, pour la direction de l'usine.
+% Compiler depuis ce dossier (projet/rapport/) :
+%     latexmk -pdf rapport.tex      (ou pdflatex / xelatex / tectonic rapport.tex)
+% puis copier rapport.pdf dans projet/rapport.pdf (emplacement demandé par le sujet).
+% Chaque section est dans sections/ : chacun écrit la sienne, avec ses mots. Les budgets de pages sont indicatifs.
+\documentclass[11pt,a4paper]{article}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\fi
+\usepackage[french]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\setlength{\parskip}{0.3em}
+
+\title{Usine 4.0 : inspection des tôles et surveillance des pompes\\[0.3em]
+\large Rapport pour la direction de l'usine}
+\author{Adem Jerbi, Aziz Masmoudi, Jawad Harizi --- ING3 IA, CY Tech}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\input{sections/introduction}       % commun, environ 1/2 page
+\input{sections/couts}              % Aziz, environ 1/2 page
+\input{sections/toles}              % Adem, environ 3 pages
+\input{sections/rares}              % Aziz, environ 2 pages
+\input{sections/pompes}             % Jawad, environ 2,5 pages
+\input{sections/protocole}          % Aziz et Jawad, environ 1/2 page
+\input{sections/recommandations}    % à trois, environ 1 page
+\input{sections/usage_ia}           % à trois, une ligne
+
+\end{document}
