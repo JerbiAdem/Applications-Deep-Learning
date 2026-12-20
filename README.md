@@ -59,6 +59,9 @@ uv run python -m projet.run
 - **Durée : environ 1 min** pour tout le pipeline (tôles, défauts rares, pompes, résultats du test) sur un
   portable récent, sans GPU nécessaire, à partir des sauvegardes du dépôt : 24 s mesurées le 20/12/2026 sur un
   Intel i5-1335U (25 s sur un Intel i7-14650HX et 63 s sur un Apple M5 le 19/12, avant l'ouverture du test).
+- **Test de reclonage** (20/12/2026, i5-1335U) : clone dans un dossier vide, puis les étapes ci-dessus. `git clone` 14 s,
+  `uv sync` 86 s, premier `projet.run` 115 s (téléchargement de SKAB compris), relance 50 s. Tout est « ok », avec les
+  mêmes chiffres que sur nos machines.
 - Le pipeline recharge les sauvegardes versionnées (`projet/modeles/` : poids retenus, `projet/cache/` : réglages
   et calculs longs) et vérifie qu'elles redonnent les chiffres de validation de `projet/journal.md`. Il ne refait
   aucun choix. Il se termine par les résultats sur le test : le test a été lu une seule fois par
