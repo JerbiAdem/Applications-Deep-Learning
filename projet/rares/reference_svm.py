@@ -6,8 +6,8 @@ YOLO, graine par graine). Quatre variantes, avec des réglages fixés (pas de no
 mesure la réduction seule :
 - complet : le SVM retenu, tout l'entraînement ;
 - reduit : le même SVM sur l'entraînement réduit ;
-- class_weight : le même, avec class_weight="balanced" (chaque scratches pèse 12 fois plus : pendant sans deep
-  learning du suréchantillonnage de YOLO) ;
+- class_weight : le même, avec class_weight="balanced" (chaque scratches pèse 12 fois plus qu'une autre image :
+  pendant sans deep learning du suréchantillonnage de YOLO) ;
 - prototypes : classe du centroïde le plus proche, sur les mêmes descripteurs standardisés (few-shot : une
   moyenne de 15 points est plus stable qu'une frontière apprise sur 15 points).
 La règle de choix entre class_weight et prototypes est écrite dans projet/journal.md avant les mesures.
@@ -16,7 +16,8 @@ Même métrique que le deep learning (règle 5) : rappel scratches et accuracy d
 mêmes 120 images de validation ; pour YOLO, la classe d'une tôle est celle de sa boîte au meilleur score
 (evaluation.classes_par_tole). Le test n'est lu que par evaluer_test, appelée par test_final.py.
 
-Lancer `uv run python -m projet.rares.reference_svm` (`--recalculer` refait aussi les prédictions YOLO).
+Lancer `uv run python -m projet.rares.reference_svm` (`--recalculer` refait aussi les prédictions YOLO : de 30 s
+à 75 s environ selon le CPU).
 """
 import json
 import statistics
@@ -94,7 +95,8 @@ def entrainer_variante(variante: str, graine: int):
     modele = reference_svm.entrainer_svm(r["jeu"], r["C"], r["gamma_x_dim"], X, y)
     Xj = X[:, reference_svm.JEUX_DESCRIPTEURS[r["jeu"]]]
     if variante == "class_weight":
-        # "balanced" : poids inverse à l'effectif, donc 180 / 15 = 12 pour scratches, 1 pour les autres classes.
+        # "balanced" : poids n_images / (n_classes × n_classe) = 915 / (6 × 15) = 10.17 pour scratches et
+        # 915 / (6 × 180) = 0.847 pour les autres classes, soit 12 fois plus (180 / 15) pour scratches.
         modele = clone(modele).set_params(svc__class_weight="balanced").fit(Xj, y)
     elif variante == "prototypes":
         modele = make_pipeline(StandardScaler(), NearestCentroid()).fit(Xj, y)
