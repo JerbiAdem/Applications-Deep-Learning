@@ -46,7 +46,7 @@ YOLO_RUNS = CACHE_DONNEES / "yolo_runs"  # dossiers runs/ d'Ultralytics
 ESSAIS_YOLO = CACHE / "essais_yolo"  # résultats de validation de chaque essai (petits JSON)
 
 # --------------------------------------------------------------------------
-# Coûts des tôles et du défaut rare, par tôle (#1)
+# Coûts des tôles et du défaut rare, par tôle
 # --------------------------------------------------------------------------
 TOLES_COUT_DEFAUT_LIVRE = 500  # retour client, remplacement, transport
 TOLES_COUT_FAUSSE_ALERTE = 5  # un opérateur revoit la zone quelques minutes

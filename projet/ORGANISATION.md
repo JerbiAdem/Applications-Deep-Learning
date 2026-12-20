@@ -50,7 +50,7 @@ projet/
   test_final.py     SEUL code qui lit le test, lancé une fois à J11        (Aziz)
   journal.md        trace des expériences de validation
   toles/            donnees, reference_svm, detecteur, evaluation          (Adem)
-  rares/            reduction, solutions, experiences                      (Aziz)
+  rares/            reduction, solutions, reference_svm                    (Aziz)
   pompes/           donnees, reference, autoencodeur, evaluation           (Jawad)
   modeles/ cache/   sauvegardes versionnées (poids, calculs longs) ; sorties/ non versionné
 ```

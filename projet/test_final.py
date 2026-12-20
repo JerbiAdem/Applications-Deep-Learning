@@ -1,15 +1,11 @@
-"""Seul module qui lit le test (#20). Propriétaire : P2.
+"""Seul fichier qui lit le test.
 
-Tout ce qui est mesuré ici est décidé AVANT de lire le test et écrit dans ce fichier (« configuration
-pré-enregistrée ») : modèles, seuils (lus dans les caches de la validation), système recommandé, solution retenue
-pour les défauts rares. Le test ne sert qu'à mesurer, jamais à choisir ou régler.
+Tout est décidé avant de lire le test et écrit ici (modèles, seuils lus dans les caches de validation, système
+recommandé, solution du défaut rare) : le test sert seulement à mesurer, jamais à choisir.
+TEST_OUVERT est passé à True dans un commit à part. La première lecture est sauvée dans cache/test_final.json,
+et une relance doit redonner exactement les mêmes chiffres.
 
-Une seule lecture : tant que TEST_OUVERT vaut False, main() n'affiche que la configuration et ne touche pas au
-test. On le passe à True dans un commit à part, à la date prévue : l'historique Git montre que rien n'a changé
-ensuite. La première lecture est enregistrée dans projet/cache/test_final.json ; une relance (run.py, correcteur)
-recalcule les mêmes chiffres et vérifie qu'ils sont identiques à ceux de cette première lecture.
-
-Vérifier le code sans lire le test (les chiffres sont alors ceux de la VALIDATION, déjà connus) :
+Pour vérifier le code sans lire le test (chiffres de la validation) :
     uv run python -m projet.test_final --essai-sur-val
 """
 import json
@@ -28,17 +24,15 @@ TEST_OUVERT = True
 # ==========================================================================
 # Configuration pré-enregistrée (figée avant le test)
 # ==========================================================================
-# Tôles : le YOLO retenu et ses deux répétitions (moyenne ± écart-type), à 416 px comme à l'entraînement.
+# tôles : le YOLO retenu et ses 2 autres graines, à 416 px comme à l'entraînement
 MODELES_YOLO = ("yolo_complet", "yolo_complet_g1", "yolo_complet_g2")
 IMGSZ = 416
-# Système recommandé pour la ligne : l'hybride (YOLO localise, le SVM nomme le type). Il est le moins cher sur la
-# validation et son classement ne change dans aucun jeu de coûts essayé (toles/evaluation.py). On rapporte quand
-# même YOLO seul et la référence sans deep learning, pour comparaison.
+# système recommandé : l'hybride (YOLO localise, le SVM donne le type), le moins cher sur la validation quels que
+# soient les coûts essayés. YOLO seul et la référence sont donnés pour comparer.
 SYSTEME_RECOMMANDE = "hybride"
-# Défauts rares : solution retenue sur la VALIDATION, avant le test, par la règle écrite dans projet/journal.md
-# (« Notes sur les défauts rares, solutions », note (a), PR #43) : augm (0.770) et surech (0.760) sont à égalité
-# dans le bruit des graines, on retient donc la plus simple, le suréchantillonnage. Constante écrite à la main et
-# non recalculée : un calcul « meilleure moyenne » sans départage donnerait augm, contre la règle du journal.
+# défaut rare : choisi sur la validation avec la règle du journal (note a). augm (0.770) et surech (0.760) sont
+# à égalité vu le bruit des graines, donc on prend le plus simple. Écrit à la main exprès : prendre juste la
+# meilleure moyenne donnerait augm, ce qui ne respecte pas la règle.
 SOLUTION_RARE_RETENUE = "surech"
 FICHIER = config.CACHE / "test_final.json"
 
@@ -58,11 +52,8 @@ def _csv(nom, lignes, partie):
 # Détection : mAP@0.5 par poids sur une partie
 # ==========================================================================
 def _map(nom_poids: str, partie: str) -> dict:
-    """mAP@0.5 global et par classe de projet/modeles/<nom_poids>.pt sur la partie (test, ou val en essai).
-
-    Le jeu « complet » sert pour tous les poids : val et test sont identiques dans toutes les variantes
-    (vérifié par rares/reduction.py et rares/solutions.py), seul l'entraînement change.
-    """
+    """mAP@0.5 global et par classe d'un poids sur la partie (test, ou val en essai).
+    On prend le jeu complet pour tous les poids : val et test sont les mêmes dans toutes les variantes."""
     from projet.toles.detecteur import _appareil
     from projet.toles.donnees import preparer_yolo
 
@@ -77,7 +68,7 @@ def _map(nom_poids: str, partie: str) -> dict:
 
 
 def _tableau_map(series: dict) -> list:
-    """series = {nom : [résultats de _map par graine]} -> lignes moyenne ± écart-type, global et par classe."""
+    """{nom : [résultats par graine]} -> lignes moyenne ± écart-type, global et par classe."""
     lignes = []
     for mesure in ["mAP@0.5"] + tp.NEU_CLASSES:
         ligne = {"mesure": mesure}
@@ -156,8 +147,7 @@ def rares(partie: str) -> dict:
         if all((config.MODELES / f"{n}.pt").exists() for n in noms):
             conditions[s] = noms
         elif partie == "test":
-            # Une condition ajoutée après la première lecture changerait les résultats enregistrés : tout doit être
-            # entraîné avant d'ouvrir le test.
+            # tout doit être entraîné avant d'ouvrir le test, sinon les résultats enregistrés changeraient
             raise ValueError(f"{s} : poids absents de projet/modeles/. Tout entraîner avant d'ouvrir le test.")
         else:
             print(f"  {s} : poids absents de projet/modeles/, condition sautée.")
@@ -171,7 +161,7 @@ def rares(partie: str) -> dict:
     print(pd.DataFrame(_tableau_map(mesures)).to_string(index=False))
     _csv("rares_ap", _tableau_map(mesures), partie)
 
-    # Part de la perte regagnée, graine par graine : (solution - réduit) / (complet - réduit) sur la classe rare.
+    # part de la perte regagnée : (solution - réduit) / (complet - réduit) sur la classe rare
     ap = {c: [r["ap50_par_classe"][CLASSE_RARE] for r in res] for c, res in mesures.items()}
     lignes = []
     if "base" in ap:
@@ -179,8 +169,7 @@ def rares(partie: str) -> dict:
         print(f"\n{CLASSE_RARE} : perte sans solution (complet - réduit) = {_moy(perte)}")
         for s in SOLUTIONS:
             if s in ap:
-                # Part regagnée = gain moyen / perte moyenne, comme dans le journal (convention du rapport). Le
-                # rapport graine par graine est affiché en complément : il varie plus quand la perte est petite.
+                # gain moyen / perte moyenne comme dans le journal (le détail par graine varie plus)
                 gain = [x - b for x, b in zip(ap[s], ap["base"])]
                 part = [g / p if p else float("nan") for g, p in zip(gain, perte)]
                 lignes.append({"solution": s + (" (retenue)" if s == recommandee else ""),
@@ -196,12 +185,8 @@ def rares(partie: str) -> dict:
 
 
 def classification_rares(partie: str) -> dict:
-    """Référence sans deep learning des défauts rares (#11) : tri par tôle, SVM contre YOLO.
-
-    SVM complet, réduit (15 images de la classe rare) et solution retenue sur la validation (rares_svm.json) ;
-    YOLO complet, réduit et SOLUTION_RARE_RETENUE ; 3 graines chacun. Les SVM sont réentraînés sur l'entraînement
-    seul (déterministe) et leurs descripteurs recalculés depuis les images : rien n'est réglé sur la partie lue.
-    """
+    """Défaut rare sans deep learning : tri par tôle, SVM contre YOLO (3 graines).
+    Les SVM sont réentraînés sur le train seul et rien n'est réglé sur la partie lue."""
     from projet.rares import reference_svm as ref_rares
     from projet.rares.reduction import CLASSE_RARE
     from projet.toles.donnees import preparer_yolo
@@ -210,7 +195,7 @@ def classification_rares(partie: str) -> dict:
         raise ValueError(f"rares/reference_svm.py compare YOLO {ref_rares.SOLUTION_YOLO!r}, test_final retient "
                          f"{SOLUTION_RARE_RETENUE!r} : les deux doivent être la même solution.")
     images = tp.lister_images(preparer_yolo("complet").parent, partie)
-    r = ref_rares.evaluer_test(images)  # avec_yolo=True : YOLO mesuré sur les mêmes images, même règle par tôle
+    r = ref_rares.evaluer_test(images)  # YOLO mesuré sur les mêmes images
     colonnes = {"svm": ("complet", "reduit", r["svm_retenue"]), "yolo": ("complet", "reduit", SOLUTION_RARE_RETENUE)}
     lignes = []
     retenue = f"solution (SVM {r['svm_retenue']}, YOLO {SOLUTION_RARE_RETENUE})"
@@ -245,7 +230,7 @@ def pompes(partie: str) -> dict:
 
 # ==========================================================================
 def _commit() -> str:
-    """Hash du commit lancé (et « +modifs » si des fichiers suivis ont changé) : trace de ce qui a lu le test."""
+    """Hash du commit lancé (+modifs si des fichiers ont changé) pour savoir quel code a lu le test."""
     try:
         git = ["git", "-C", str(config.RACINE)]
         h = subprocess.run(git + ["rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -256,7 +241,7 @@ def _commit() -> str:
 
 
 def _comparer(nouveau: dict, ancien: dict, chemin="") -> list:
-    """Écarts entre deux résultats (nombres à 1e-6 près) : une relance doit redonner la première lecture."""
+    """Écarts entre deux résultats (à 1e-6 près) : une relance doit redonner la première lecture."""
     if isinstance(nouveau, dict) and isinstance(ancien, dict):
         return [e for k in set(nouveau) | set(ancien)
                 for e in _comparer(nouveau.get(k), ancien.get(k), f"{chemin}/{k}")]
