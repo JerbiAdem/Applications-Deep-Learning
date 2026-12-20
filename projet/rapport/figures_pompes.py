@@ -1,8 +1,6 @@
-"""Figures de la section « pompes » du rapport, depuis les sauvegardes versionnées (VALIDATION seulement).
+"""Figures des pompes pour le rapport (validation seulement).
 
-Lancer `uv run python -m projet.rapport.figures_pompes` : écrit projet/rapport/figures/fig_pompes_*.png, insérées
-dans projet/rapport/rapport.docx. Rien n'est re-réglé : le modèle, le seuil et k sont ceux de
-projet/cache/pompes_evaluation.json. Le test n'est pas lu ici (seul test_final.py le lit).
+uv run python -m projet.rapport.figures_pompes
 """
 import json
 
@@ -16,7 +14,7 @@ from projet.pompes import donnees, evaluation
 
 SORTIE = config.RACINE / "projet" / "rapport" / "figures"
 SORTIE.mkdir(parents=True, exist_ok=True)
-# Mêmes couleurs et même style que figures_rares.py, pour que les figures du rapport aillent ensemble.
+# mêmes couleurs que figures_rares.py
 BLEU, ORANGE = "#257de0", "#f47230"
 TXT, TXT2, GRILLE = "#191919", "#666666", "#e6e6e6"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": TXT2,
@@ -32,13 +30,12 @@ def enregistrer(fig, nom):
 
 sauve = json.loads(evaluation.FICHIER.read_text(encoding="utf-8"))
 cp, cf = sauve["couts"]["panne"], sauve["couts"]["fausse_alerte"]
-parties = donnees.decouper()  # entraînement et validation seulement
+parties = donnees.decouper()  # train et val seulement
 par_modele = {nom: evaluation.scores_par_experience(parties["val"], *evaluation.charger_modele(nom, parties))
               for nom in sauve["choix"]}
 
 # ---- Figure 1 : coût sur la validation selon le seuil, pour chaque modèle à son k retenu ----
-# Abscisse commune aux deux modèles : la part des secondes de validation au-dessus du seuil (leurs scores n'ont
-# pas la même échelle). Plus on alerte, moins on manque de pannes, mais plus on dérange le technicien.
+# en abscisse la part des secondes en alerte (les scores des 2 modèles n'ont pas la même échelle)
 fig, ax = plt.subplots(figsize=(7.2, 3.6))
 for (nom, par_exp), couleur, decalage in zip(par_modele.items(), (BLEU, ORANGE), ((8, -18), (8, 10))):
     choix = sauve["choix"][nom]
@@ -77,8 +74,7 @@ for a, b in episodes:
 ax.plot((t - t[0]) / 60, s, color=BLEU, lw=1)
 ax.axhline(choix["seuil"], color=TXT, lw=1, ls="--")
 ax.text(0, choix["seuil"] + 0.002, f"seuil ({choix['seuil']:.3f})", va="bottom", ha="left", color=TXT, fontsize=9)
-# Comme dans evaluation.analyser_experience : un déclenchement à moins de FUSION s de la fin du précédent ne
-# rappelle pas le technicien. On n'annote que les déclenchements qui comptent (une intervention chacun).
+# comme dans evaluation.py, une alerte juste après la précédente ne compte pas
 fin_precedente = None
 for d, f in declenchements:
     ax.plot((t[d] - t[0]) / 60, s[d], "o", ms=4, color=TXT2, zorder=3)

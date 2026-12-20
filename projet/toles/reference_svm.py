@@ -1,8 +1,5 @@
-"""Référence sans deep learning : SVM sur HOG + LBP + GLCM pour le type, écart au fond (TD 2) pour les boîtes.
-
-Le SVM donne la classe de l'image, les boîtes de la baseline prennent cette classe. Tout est réglé sur la
-validation (accuracy pour le SVM, F1 pour la localisation), les coûts sont dans evaluation.py.
-À réutiliser : entrainer_retenue(), predire_classes(modele, images), localiser(images, classes).
+"""Référence des tôles sans deep learning : un SVM (HOG + LBP + GLCM) donne le type,
+et la méthode du TD 2 (écart au fond) donne les boîtes. Tout est réglé sur la validation.
 
 uv run python -m projet.toles.reference_svm   (--reregler pour refaire les grilles)
 """

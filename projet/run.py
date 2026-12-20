@@ -1,27 +1,11 @@
-"""Point d'entrée unique : relance tout, des sauvegardes jusqu'aux résultats sur le test.
+"""Lance tout le projet, des sauvegardes jusqu'aux résultats du test.
 
     uv run python -m projet.run [--etape toles|rares|pompes|tout] [--reentrainer] [--verifier-test]
 
-Chaque étape recharge les poids (projet/modeles/) et les calculs longs (projet/cache/) versionnés, puis vérifie
-qu'ils redonnent les chiffres de validation du journal. Rien n'est re-réglé : les choix (hyperparamètres, seuils,
-modèle retenu) sont ceux écrits dans le cache. Les résultats vont dans projet/sorties/ (un CSV par étape, et
-run.log, copie de tout ce qui s'affiche).
-
---reentrainer refait ce qui est faisable en une commande : les grilles de la référence des tôles (environ 25 s), les
-seuils des tôles au coût minimal (environ 75 s), les prédictions YOLO de la référence des défauts rares (environ
-30 à 75 s) et l'autoencodeur des pompes (quelques minutes sur CPU), puis le choix du seuil des pompes. Les
-entraînements YOLO (environ 25 min de GPU chacun) se relancent depuis toles/detecteur.py et rares/ : ils sont dans
-le code, mais trop longs pour le pipeline.
-
-Le test n'est lu que par test_final.py. Il a été lu une seule fois (première lecture enregistrée, avec sa date et son
-commit, dans projet/cache/test_final.json) : par défaut, l'étape test affiche ces résultats enregistrés, sans relire
-le test (quelques secondes). --verifier-test relance test_final.py, qui relit le test et vérifie que les chiffres
-sont identiques à la première lecture (plusieurs minutes : de 3 à 30 selon la machine).
-
-Une étape qui échoue (par exemple NEU-DET absent de donnees/NEU/) n'empêche pas les suivantes ; la commande se
-termine alors avec un code d'erreur.
-
-Propriétaire : P3.
+On recharge les poids et le cache et on vérifie qu'on retrouve les chiffres du journal.
+--reentrainer refait ce qui est assez rapide (pas les entraînements YOLO, trop longs).
+Par défaut on affiche les résultats du test enregistrés, --verifier-test relit le test (3 à 30 min).
+Les résultats vont dans projet/sorties/.
 """
 import argparse
 import json
@@ -32,13 +16,13 @@ import traceback
 
 import pandas as pd
 
-from projet import config  # avant tout le reste : config rend outils/ importable
+from projet import config  # en premier : config ajoute outils/ au chemin
 
 ETAPES = ("toles", "rares", "pompes")
 
 
 class Journal:
-    """Écrit à l'écran et dans projet/sorties/run.log en même temps."""
+    """Écrit à la fois à l'écran et dans sorties/run.log."""
 
     def __init__(self, ecran, fichier):
         self.ecran, self.fichier = ecran, fichier
@@ -53,7 +37,7 @@ class Journal:
 
 
 def ecrire_csv(nom, lignes):
-    """projet/sorties/<nom>.csv, à partir d'une liste de dictionnaires (une ligne chacun)."""
+    """sorties/<nom>.csv à partir d'une liste de dicts."""
     chemin = config.SORTIES / f"{nom}.csv"
     pd.DataFrame(lignes).to_csv(chemin, index=False)
     print(f"  -> {chemin.relative_to(config.RACINE)}")
@@ -64,26 +48,23 @@ def moyenne_ecart(valeurs):
 
 
 # ==========================================================================
-# Les étapes (chacune appelle les fonctions de son propriétaire)
+# Les étapes
 # ==========================================================================
 def etape_toles(reentrainer):
-    """P1 : YOLO sur 3 graines (lu dans le cache), puis référence SVM + localisation contre YOLO sur la validation,
-    puis les coûts par tôle de YOLO, de l'hybride et de la référence."""
+    """Tôles : YOLO sur 3 graines (cache), référence SVM contre YOLO, puis coûts par tôle."""
     from projet.toles import detecteur, reference_svm
 
     synthese = detecteur.synthese_graines()
     ecrire_csv("toles_yolo_graines", [{"mesure": nom, **dict(zip(("moyenne", "ecart_type"), v))}
                                       for nom, v in synthese.items()])
     print()
-    # Lit les images de validation de donnees/NEU/ et vérifie que le cache redonne les chiffres du journal.
     reference_svm.main(reregler=reentrainer)
     print()
     couts_toles(reentrainer)
 
 
 def couts_toles(reentrainer):
-    """Seuils au coût minimal de toles/evaluation.py. Sans --reentrainer, ils sont lus dans toles_evaluation.json
-    (YOLO n'est pas relancé) ; avec, tout est refait sur la validation (environ 75 s sur CPU)."""
+    """Seuils au coût minimal : lus dans toles_evaluation.json, ou refaits avec --reentrainer (75 s)."""
     from projet.toles import evaluation
 
     couts = {"defaut_livre": config.TOLES_COUT_DEFAUT_LIVRE, "fausse_alerte": config.TOLES_COUT_FAUSSE_ALERTE,
@@ -92,7 +73,7 @@ def couts_toles(reentrainer):
         resultats = evaluation.evaluer_validation(*couts.values())
     else:
         resultats = json.loads(evaluation.FICHIER_EVALUATION.read_text(encoding="utf-8"))
-        # Les seuils sauvegardés ne valent que pour les coûts avec lesquels ils ont été choisis.
+        # les seuils ne valent que pour les coûts avec lesquels on les a choisis
         if resultats["couts"] != couts:
             raise ValueError(f"Coûts de config.py {couts} différents de ceux de {evaluation.FICHIER_EVALUATION.name} "
                              f"{resultats['couts']} : relancer avec --reentrainer.")
@@ -109,8 +90,7 @@ def couts_toles(reentrainer):
 
 
 def etape_rares(reentrainer):
-    """P2 : perte sur la classe rare (15 images), sans solution puis avec chaque solution déjà entraînée, puis la
-    référence sans deep learning (SVM) en mode réduit."""
+    """Défaut rare (15 images) : perte sans solution, avec chaque solution, puis le SVM en mode réduit."""
     from projet.rares.reduction import GRAINES, nom_variante
     from projet.rares.solutions import SOLUTIONS
     from projet.toles import detecteur
@@ -133,9 +113,7 @@ def etape_rares(reentrainer):
 
 
 def rares_svm(reentrainer):
-    """SVM de texture complet, réduit, + class_weight et + prototypes, contre YOLO avec la même métrique (rappel
-    scratches et accuracy par tôle). Le SVM est toujours réentraîné (quelques secondes) et doit redonner
-    rares_svm.json ; les prédictions YOLO sont relues du cache, sauf avec --reentrainer (environ 30 s à 75 s)."""
+    """SVM (complet, réduit, class_weight, prototypes) contre YOLO sur les scratches."""
     from projet.rares import reference_svm
 
     resultats = reference_svm.evaluer_validation(recalculer_yolo=reentrainer)
@@ -154,11 +132,10 @@ def rares_svm(reentrainer):
 
 
 def etape_pompes(reentrainer):
-    """P3 : choix du seuil et du modèle (cache), appliqué à la validation ; avec --reentrainer, tout est refait."""
+    """Pompes : choix enregistré appliqué à la validation (tout refait avec --reentrainer)."""
     from projet.pompes import evaluation
 
     if reentrainer:
-        # Réentraîne l'autoencodeur retenu, puis refait le choix du seuil, de k et du modèle sur la validation.
         evaluation.main(reentrainer=True)
         print()
     print("Choix enregistré, appliqué tel quel à la validation :")
@@ -167,12 +144,7 @@ def etape_pompes(reentrainer):
 
 
 def etape_test(etapes, verifier_test=False):
-    """Résultats sur le test : seul test_final.py lit le test (#20).
-
-    Par défaut, affiche la première lecture enregistrée dans test_final.json (rien n'est relu ni recalculé) et
-    écrit les mêmes CSV que test_final.py. Avec verifier_test, test_final.py relit le test et compare à la première
-    lecture.
-    """
+    """Test : affiche la première lecture (test_final.json), ou relit le test si verifier_test."""
     from projet import test_final
 
     if verifier_test or not test_final.TEST_OUVERT:
@@ -195,7 +167,7 @@ def etape_test(etapes, verifier_test=False):
 
 
 def lecture_toles(r, tf):
-    """Mêmes tableaux que test_final.toles, à partir des résultats enregistrés."""
+    """Tableaux des tôles depuis les résultats enregistrés."""
     import tp_utils as tp
 
     lignes = tf._tableau_map({"YOLO (3 graines)": list(r["detection"].values())})
@@ -233,7 +205,7 @@ def lecture_toles(r, tf):
 
 
 def lecture_rares(r, tf):
-    """Mêmes tableaux que test_final.rares et classification_rares, à partir des résultats enregistrés."""
+    """Tableaux du défaut rare depuis les résultats enregistrés."""
     from projet.rares.reduction import CLASSE_RARE
 
     print(f"AP@0.5, 3 graines par condition. Solution retenue sur la validation : {r['recommandee']}")
@@ -267,7 +239,7 @@ def lecture_rares(r, tf):
 
 
 def lecture_pompes(r, tf):
-    """Bilan des pompes enregistré (le détail expérience par expérience demande --verifier-test)."""
+    """Bilan des pompes enregistré (le détail par expérience demande --verifier-test)."""
     from projet.pompes import evaluation
 
     print(f"Modèle retenu sur la validation : {r['modele']}, choix (seuil, k) appliqué tel quel au test :")
@@ -287,7 +259,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     etapes = ETAPES if args.etape == "tout" else (args.etape,)
 
-    # errors="replace" : un caractère que la console ne sait pas afficher ne doit pas arrêter le pipeline.
+    # errors="replace" : un caractère bizarre ne doit pas planter le pipeline
     sys.stdout.reconfigure(errors="replace")
     ecran = sys.stdout
     with open(config.SORTIES / "run.log", "w", encoding="utf-8") as log:

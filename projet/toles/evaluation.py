@@ -1,13 +1,7 @@
-"""Évaluation des tôles par les coûts : seuil de YOLO au coût minimal (validation), référence au même barème.
+"""Coûts des tôles : seuil de YOLO au coût minimal sur la validation, et la référence avec le même calcul.
 
-Coût par tôle (NEU-DET n'a aucune tôle saine, donc pas de fausse alerte « par tôle ») :
-- aucune boîte gardée : défaut livré -> cout_defaut
-- meilleure boîte de la mauvaise classe : mauvais traitement -> cout_confusion
-- chaque boîte sans défaut réel dessous (IoU < 0.5) : zone réinspectée pour rien -> cout_fausse_alerte
-Limite : les fausses alertes sur tôles saines ne sont pas mesurées.
-
-On ne passe pas par couts.seuil_cout_minimal car il ne gère que FN / FP, pas la confusion.
-Le test n'est lu que via evaluer_test, appelée par test_final.py.
+Par tôle : pas de boîte = défaut livré, mauvaise classe = confusion, boîte sans défaut dessous = fausse alerte.
+NEU n'a pas de tôle saine, donc on ne mesure pas les fausses alertes sur des tôles saines.
 """
 import json
 import statistics

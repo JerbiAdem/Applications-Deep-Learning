@@ -1,9 +1,6 @@
-"""Défauts rares sans deep learning : le SVM de texture des tôles quand scratches n'a que 15 images.
+"""Défaut rare sans deep learning : le SVM des tôles avec seulement 15 scratches.
 
-Mêmes réglages que le SVM retenu (pas de nouvelle grille), mêmes 15 scratches que YOLO pour chaque graine.
-Variantes : complet, reduit, class_weight ("balanced", équivalent du suréchantillonnage de YOLO) et
-prototypes (centroïde le plus proche, plus stable avec 15 images).
-Comparé à YOLO sur la même mesure : rappel scratches et accuracy par tôle, sur la validation.
+On compare complet, réduit, class_weight et prototypes à YOLO (rappel scratches sur la validation).
 
 uv run python -m projet.rares.reference_svm   (--recalculer pour refaire les prédictions YOLO)
 """

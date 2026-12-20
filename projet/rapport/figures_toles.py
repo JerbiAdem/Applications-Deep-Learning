@@ -1,8 +1,6 @@
-"""Figure de la section « tôles » du rapport : quatre tôles de VALIDATION, défauts annotés et boîtes de YOLO.
+"""Figure des tôles pour le rapport : 4 tôles de validation, défauts annotés et boîtes de YOLO.
 
-Lancer `uv run python -m projet.rapport.figures_toles` : écrit projet/rapport/figures/fig_toles_exemples.png.
-YOLO de la graine 0 (projet/modeles/yolo_complet.pt) à son seuil du coût minimal (toles_evaluation.json). Le test
-n'est jamais lu ici.
+uv run python -m projet.rapport.figures_toles
 """
 import json
 from pathlib import Path
