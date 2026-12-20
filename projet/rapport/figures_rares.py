@@ -1,7 +1,6 @@
-"""Figures de la section « défauts rares » du rapport, depuis les sauvegardes versionnées (validation, 3 graines).
+"""Figures des défauts rares pour le rapport (validation, 3 graines).
 
-Lancer `uv run python -m projet.rapport.figures_rares` : écrit projet/rapport/figures/fig_rares_*.png, insérées dans projet/rapport/rapport.docx.
-Rien n'est réentraîné ; seuls les essais de projet/cache/essais_yolo/ et les jeux de rares/solutions.py sont lus.
+uv run python -m projet.rapport.figures_rares
 """
 import json
 import statistics

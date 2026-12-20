@@ -1,35 +1,10 @@
-"""Partie 3, pompes : seuil par les coûts, analyse expérience par expérience.
+"""Pompes : choix du seuil avec les coûts, et résultats expérience par expérience.
 
-Ce que l'usine veut savoir n'est pas une AP, mais, pour chaque essai de la pompe : l'anomalie a-t-elle été vue ?
-combien de temps après son début ? combien de fois a-t-on dérangé un technicien pour rien ? On transforme donc
-les scores (une valeur par seconde, celle de la fenêtre qui se termine à cet instant) en alertes, puis on compte
-des ÉVÉNEMENTS :
-- règle d'alerte : on alerte à l'instant t si les k dernières fenêtres ont toutes un score >= seuil. k > 1 filtre
-  les pics isolés, au prix de k - 1 secondes de retard ;
-- une alerte est une suite de secondes en alerte ; elle se juge au moment où elle SE DÉCLENCHE, seul moment où
-  l'on appelle un technicien ;
-- une anomalie est vue si une alerte se déclenche pendant l'épisode, ou au plus ANTICIPATION secondes avant son
-  début étiqueté (l'étiquette est imprécise de quelques secondes) ; son délai est le temps entre le début de
-  l'épisode et ce déclenchement (négatif si l'alerte est en avance). Pas plus de 10 s : dans SKAB, l'anomalie est
-  provoquée à un instant donné, rien ne peut l'annoncer une minute avant ; avec 60 s, la grille choisit un seuil
-  plus bas dont les alertes aléatoires tombent dans la fenêtre (voir journal.md, notes du 19/12). Une alerte
-  déclenchée plus tôt ne compte pas comme détection : sinon, alerter en permanence « verrait » toutes les
-  anomalies sans aucun déclenchement en fonctionnement normal ;
-- une fausse alerte est une alerte qui se déclenche en fonctionnement normal, sauf si elle suit de moins de FUSION
-  secondes la fin de l'alerte précédente (le technicien est encore sur place : pas de nouveau déplacement) ou si
-  elle compte comme détection en avance.
-Coût = POMPES_COUT_PANNE × anomalies manquées + POMPES_COUT_FAUSSE_ALERTE × fausses alertes (config.py). On ne
-peut pas passer par couts.seuil_cout_minimal, qui compte des exemples (ici des secondes) : une anomalie de 400 s
-y vaudrait 400 pannes. On en garde la convention (score élevé = anomalie, alerte si score >= seuil) et la règle
-d'égalité (à coût égal, le seuil le plus haut, qui alerte le moins).
+On compte des événements et pas des secondes : anomalie vue ou pas, et nombre de fausses alertes.
+On alerte si k fenêtres de suite dépassent le seuil. Deux alertes à moins de FUSION s comptent pour une,
+et une alerte jusqu'à ANTICIPATION s avant l'anomalie compte comme détection.
 
-Seuil et k sont choisis sur la VALIDATION, pour chacun des deux modèles retenus (référence et autoencodeur), sur
-les instants communs à toutes les tailles de fenêtre (reference.DEBUT_EVALUATION). Le test n'est jamais lu ici :
-test_final.py appliquera tel quel le choix écrit dans projet/cache/pompes_evaluation.json.
-
-Lancer `uv run python -m projet.pompes.evaluation` refait le choix (quelques minutes). `--graines` réentraîne en
-plus l'autoencodeur retenu sur 3 graines (quelques minutes de plus sur CPU) pour mesurer sa dispersion. run.py,
-lui, ne refait pas le choix : il l'applique tel quel à la validation (verifier_cache), sauf avec --reentrainer.
+uv run python -m projet.pompes.evaluation   (--graines pour réentraîner l'autoencodeur sur 3 graines)
 """
 import json
 import statistics
@@ -41,14 +16,14 @@ from sklearn.metrics import average_precision_score
 
 from projet import config
 from projet.pompes import autoencodeur, donnees, reference
-import tp_utils as tp  # importé après projet, dont config.py rend outils/ accessible
+import tp_utils as tp  # après projet : config ajoute outils/ au chemin
 
-K_GRILLE = (1, 3, 5, 10, 20)   # nombre de fenêtres consécutives au-dessus du seuil avant d'alerter
-FUSION = 60                    # deux alertes à moins de 60 s d'écart = une seule intervention
-ANTICIPATION = 10              # une alerte au plus 10 s avant le début étiqueté d'une anomalie la détecte
-N_SEUILS = 1000                # seuils essayés : quantiles des scores de validation
-GRAINES = (0, 1, 2)            # dispersion de l'autoencodeur retenu (la graine 0 est celle du modèle versionné)
-RAPPORTS = (10, 50, 200)       # sensibilité : panne non vue = 10, 50 ou 200 interventions inutiles
+K_GRILLE = (1, 3, 5, 10, 20)   # fenêtres de suite au-dessus du seuil
+FUSION = 60                    # 2 alertes à moins de 60 s = 1 intervention
+ANTICIPATION = 10              # alerte jusqu'à 10 s en avance = détection
+N_SEUILS = 1000                # seuils essayés (quantiles des scores)
+GRAINES = (0, 1, 2)            # pour la dispersion de l'autoencodeur
+RAPPORTS = (10, 50, 200)       # panne = 10, 50 ou 200 fausses alertes
 
 FICHIER = config.CACHE / "pompes_evaluation.json"
 
@@ -57,7 +32,7 @@ FICHIER = config.CACHE / "pompes_evaluation.json"
 # 1. Des scores aux événements
 # ==========================================================================
 def scores_par_experience(segments, modele, stats, taille, fonction_scores):
-    """{expérience : (t, score, y)}, sur les instants évalués (t >= DEBUT_EVALUATION) de chaque expérience."""
+    """{expérience : (t, score, y)} à partir de DEBUT_EVALUATION."""
     fen = donnees.fenetres(segments, taille, stats)
     s = fonction_scores(modele, fen["X"])
     garde = fen["t"] >= reference.DEBUT_EVALUATION
@@ -67,20 +42,20 @@ def scores_par_experience(segments, modele, stats, taille, fonction_scores):
 
 
 def suites(booleens):
-    """Début et fin (incluse) de chaque suite de True : [(debut, fin), ...]."""
+    """[(debut, fin incluse)] de chaque suite de True."""
     b = np.r_[False, np.asarray(booleens, bool), False].astype(int)
     debuts, fins = np.flatnonzero(np.diff(b) == 1), np.flatnonzero(np.diff(b) == -1) - 1
     return list(zip(debuts.tolist(), fins.tolist()))
 
 
 def alertes(score, seuil, k):
-    """True à l'instant i si les k derniers scores (i - k + 1 à i) sont tous >= seuil."""
+    """True à i si les k derniers scores sont >= seuil."""
     haut = (np.asarray(score) >= seuil).astype(int)
     return np.convolve(haut, np.ones(k, int))[:len(haut)] >= k
 
 
 def analyser_experience(t, score, y, seuil, k):
-    """Épisodes vus ou manqués, délais, fausses alertes d'une expérience."""
+    """Anomalies vues ou manquées, délais et fausses alertes d'une expérience."""
     episodes = suites(y == 1)
     declenchements = suites(alertes(score, seuil, k))
     delais, detections = [], set()
@@ -94,14 +69,14 @@ def analyser_experience(t, score, y, seuil, k):
         if (y[d] == 0 and d not in detections
                 and (fin_precedente is None or t[d] - t[fin_precedente] > FUSION)):
             fausses += 1
-            apres += d > debut_anomalie  # après l'anomalie : retour au régime normal, plus difficile à juger
+            apres += d > debut_anomalie  # après l'anomalie (retour au normal)
         fin_precedente = f
     return {"episodes": len(episodes), "manquees": delais.count(None), "delais": [x for x in delais if x is not None],
             "fausses_alertes": fausses, "fausses_apres": apres, "heures_normales": float((y == 0).sum() / 3600)}
 
 
 def bilan(par_exp, seuil, k, cout_panne, cout_fa):
-    """Somme sur les expériences, et coût."""
+    """Totaux sur les expériences et coût."""
     r = [analyser_experience(*v, seuil, k) for v in par_exp.values()]
     manquees, fausses = sum(x["manquees"] for x in r), sum(x["fausses_alertes"] for x in r)
     delais = [d for x in r for d in x["delais"]]
@@ -116,7 +91,7 @@ def bilan(par_exp, seuil, k, cout_panne, cout_fa):
 # 2. Choix du seuil et de k sur la validation
 # ==========================================================================
 def regler(par_exp, cout_panne=config.POMPES_COUT_PANNE, cout_fa=config.POMPES_COUT_FAUSSE_ALERTE):
-    """Grille k × seuil. Coût minimal ; à égalité, délai médian le plus court, puis seuil le plus haut."""
+    """Essaie tous les k et seuils, garde le moins cher (puis le délai le plus court)."""
     tous = np.concatenate([s for _, s, _ in par_exp.values()])
     seuils = np.unique(np.quantile(tous, np.linspace(0, 1, N_SEUILS)))
     essais = [bilan(par_exp, s, k, cout_panne, cout_fa) for k in K_GRILLE for s in seuils]
@@ -140,23 +115,19 @@ def tableau_experiences(par_exp, seuil, k):
 # 3. Les deux modèles retenus, et la dispersion de l'autoencodeur
 # ==========================================================================
 def charger_modele(nom, parties, reentrainer=False):
-    """(modele, stats, taille, fonction de score) du modèle retenu « Référence » ou « Autoencodeur ».
-
-    La référence (Isolation Forest, graine fixée) se réentraîne en quelques secondes : elle l'est à chaque fois.
-    L'autoencodeur est rechargé depuis ses poids versionnés, sauf avec reentrainer=True.
-    """
+    """Charge un des deux modèles retenus (Référence ou Autoencodeur)."""
     if nom == "Référence":
         return (*reference.entrainer_retenue(parties), lambda m, X: m.scores(X))
     return (*autoencodeur.charger_retenu(parties, reentrainer), autoencodeur.scores)
 
 
 def modeles_retenus(parties, reentrainer=False):
-    """{nom : (modele, stats, taille, fonction de score)} pour la référence et l'autoencodeur retenus."""
+    """Les deux modèles retenus."""
     return {nom: charger_modele(nom, parties, reentrainer) for nom in ("Référence", "Autoencodeur")}
 
 
 def graines_autoencodeur(parties):
-    """Réentraîne l'autoencodeur retenu avec chaque graine : AP de validation et coût minimal."""
+    """Réentraîne l'autoencodeur avec chaque graine pour voir la dispersion."""
     retenue = json.loads(autoencodeur.FICHIER_RETENU.read_text(encoding="utf-8"))
     stats = donnees.statistiques(parties["train"], retenue["recalage"])
     train = donnees.fenetres(parties["train"], retenue["taille"], stats)["X"]
@@ -177,12 +148,7 @@ def graines_autoencodeur(parties):
 
 
 def appliquer(parties, partie, reentrainer=False):
-    """Applique TEL QUEL le choix écrit dans FICHIER (modèle, seuil, k) à une partie, sans rien re-régler.
-
-    partie = "val" pour vérifier que le cache redonne les chiffres du réglage (run.py), "test" pour test_final.py,
-    seul à lire le test (parties = donnees.decouper(avec_test=True)). Renvoie (nom du modèle, bilan, tableau
-    expérience par expérience).
-    """
+    """Applique le seuil et le k enregistrés (val pour vérifier, test dans test_final.py)."""
     sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
     cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
     if sauve["couts"] != {"panne": cp, "fausse_alerte": cf}:
@@ -195,8 +161,8 @@ def appliquer(parties, partie, reentrainer=False):
 
 
 def verifier_cache(reentrainer=False):
-    """Validation avec le choix enregistré : doit redonner exactement le coût du réglage. Écrit le tableau CSV."""
-    parties = donnees.decouper()  # entraînement et validation seulement
+    """Refait la validation et vérifie qu'on retrouve le même coût."""
+    parties = donnees.decouper()  # train et val seulement
     sauve = json.loads(FICHIER.read_text(encoding="utf-8"))
     nom, resultat, tableau = appliquer(parties, "val", reentrainer)
     afficher_choix(nom, resultat)
@@ -215,7 +181,7 @@ def afficher_choix(nom, c):
 
 
 def main(refaire_graines=False, reentrainer=False):
-    parties = donnees.decouper()  # entraînement et validation seulement
+    parties = donnees.decouper()  # train et val seulement
     ancien = json.loads(FICHIER.read_text(encoding="utf-8")) if FICHIER.exists() else {}
     cp, cf = config.POMPES_COUT_PANNE, config.POMPES_COUT_FAUSSE_ALERTE
     print(f"Coûts (config.py) : panne non vue {cp} €, intervention inutile {cf} € (rapport {cp / cf:.0f}).")
@@ -238,7 +204,7 @@ def main(refaire_graines=False, reentrainer=False):
             sensibilite[f"{nom}, rapport {rapport}"] = c
             afficher_choix(f"{nom[:5]} ×{rapport}", c)
 
-    # Le modèle du pipeline : coût minimal ; à égalité, la référence, plus simple et plus rapide.
+    # le moins cher, et la référence si égalité (plus simple)
     retenu = min(choix, key=lambda n: (choix[n]["cout"], n != "Référence"))
     print(f"\n3. Expérience par expérience, modèle retenu pour le pipeline : {retenu}")
     print(tableau_experiences(scores[retenu], choix[retenu]["seuil"], choix[retenu]["k"]).to_string(index=False))

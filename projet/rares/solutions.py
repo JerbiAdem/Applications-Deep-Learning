@@ -1,21 +1,9 @@
-"""Solutions au défaut rare pour le détecteur : suréchantillonnage, augmentation ciblée, copy-paste.
+"""Solutions pour le défaut rare : suréchantillonnage, augmentation et copier-coller.
 
-Chaque solution part du jeu « réduit naïf » d'une graine (rares/reduction.py : 15 images scratches, toutes les
-images des autres classes) et AJOUTE des images à l'entraînement seulement. La validation et le test sont copiés
-tels quels depuis le jeu réduit : ils restent ceux du découpage commun.
+On passe de 15 à 180 scratches dans le train, comme les autres classes.
+surech répète les 15 images, augm les modifie, copypaste colle des rayures sur d'autres tôles.
 
-Comparaison équitable : les trois solutions amènent la classe rare au même nombre d'images d'entraînement
-(N_RARE × FACTEUR = 15 × 12 = 180, comme chaque autre classe). Elles ne diffèrent que par ce que sont ces images :
-- surech    : les 15 images répétées 12 fois (rééquilibre sans rien inventer) ;
-- augm      : les 15 images + 11 versions transformées de chacune (symétries et variations photométriques) ;
-- copypaste : les 15 images + 165 images d'autres classes sur lesquelles on colle un défaut des 15 images.
-Rien n'est tiré hors des 15 images rares et des images d'entraînement des autres classes.
-
-Le réglage (facteur 12, transformations) est fixé à l'avance et non cherché sur la validation : avec environ
-25 min de GPU par entraînement et 3 graines, une recherche de réglage coûterait trop. C'est une limite à dire.
-
-Lancer `uv run python -m projet.rares.solutions` écrit les 9 jeux (3 solutions × 3 graines), les vérifie et
-enregistre des aperçus dans projet/sorties/.
+uv run python -m projet.rares.solutions
 """
 import json
 import shutil
@@ -30,7 +18,7 @@ from projet.rares.reduction import CLASSE_RARE, GRAINES, N_RARE, nom_variante, p
 SOLUTIONS = ("surech", "augm", "copypaste")
 FACTEUR = 12  # 15 × 12 = 180 images de la classe rare, autant que chaque autre classe à l'entraînement
 K_RARE = tp.NEU_CLASSES.index(CLASSE_RARE)
-# Changer la façon de construire les jeux doit changer leur fiche, pour qu'un ancien jeu ne soit pas réutilisé.
+# à changer si on change la construction, pour ne pas réutiliser un ancien jeu
 VERSION = 2
 
 
@@ -38,13 +26,13 @@ VERSION = 2
 # Lecture, écriture et transformations d'une image annotée
 # --------------------------------------------------------------------------
 def _lire(image):
-    """(image RGB uint8 (H, W, 3), boîtes (n, 4) en pixels [x1, y1, x2, y2], classes (n,))."""
+    """(image RGB, boîtes en pixels [x1, y1, x2, y2], classes)"""
     boites, classes = tp.lire_annotations(image)
     return np.asarray(Image.open(image).convert("RGB")), boites.astype(float), classes.astype(int)
 
 
 def _ecrire(dossier, nom, img, boites, classes):
-    """Image et étiquettes YOLO (classe cx cy w h, normalisés) dans la partie train du jeu."""
+    """Écrit l'image et ses étiquettes YOLO dans train/."""
     h, w = img.shape[:2]
     Image.fromarray(img).save(dossier / "images" / "train" / f"{nom}.jpg", quality=95)
     lignes = []
@@ -54,11 +42,7 @@ def _ecrire(dossier, nom, img, boites, classes):
 
 
 def _symetrie(img, boites, mode: str):
-    """Symétrie horizontale (h), verticale (v) ou les deux (hv = rotation de 180°), boîtes comprises.
-
-    Pas de rotation de 90° : les rayures suivent en général le sens du laminage, et les tourner créerait des
-    défauts d'une orientation qu'on ne voit pas sur la ligne.
-    """
+    """Symétrie h, v ou hv (boîtes comprises). Pas de rotation de 90° : les rayures suivent le laminage."""
     h, w = img.shape[:2]
     b = boites.copy()
     if "h" in mode:
@@ -69,7 +53,7 @@ def _symetrie(img, boites, mode: str):
 
 
 def _photometrie(img, rng):
-    """Une variation d'éclairage ou de capteur plausible : gamma, contraste, bruit ou léger flou."""
+    """Gamma, contraste, bruit ou léger flou, au hasard."""
     x = img.astype(float)
     choix = rng.integers(4)
     if choix == 0:    # éclairage plus ou moins fort
@@ -83,7 +67,7 @@ def _photometrie(img, rng):
     return np.clip(x, 0, 255).astype(np.uint8)
 
 
-FLOU_FOND = 10  # écart-type (px) du flou qui sépare l'éclairage lent d'une image du détail de la rayure
+FLOU_FOND = 10  # flou (px) pour séparer l'éclairage du détail de la rayure
 
 
 def _flou(img):
@@ -91,19 +75,14 @@ def _flou(img):
 
 
 def _coller(fond, flou_fond, boites_fond, morceau, flou_morceau, rng, essais: int = 50):
-    """Colle morceau à un endroit qui ne recouvre pas les défauts du fond ; renvoie (image, boîte) ou None.
-
-    On ne colle que le détail du morceau (morceau - son éclairage flouté), posé sur l'éclairage flouté de la zone
-    d'arrivée, avec des bords fondus sur 3 px. Coller le rectangle brut laissait un cadre plus clair ou plus
-    sombre : le modèle aurait pu apprendre à reconnaître un rectangle collé plutôt qu'une rayure.
-    """
+    """Colle une rayure sur le fond sans cacher ses défauts. Renvoie (image, boîte) ou None."""
     H, W = fond.shape[:2]
     h, w = morceau.shape[:2]
     if h > H or w > W:
         return None
     for _ in range(essais):
         x, y = int(rng.integers(0, W - w + 1)), int(rng.integers(0, H - h + 1))
-        # Au plus 10 % du morceau sur un défaut existant : on ajoute un défaut, on n'en cache pas un autre.
+        # max 10 % du morceau sur un défaut existant (on ne cache pas un autre défaut)
         ix = np.clip(np.minimum(x + w, boites_fond[:, 2]) - np.maximum(x, boites_fond[:, 0]), 0, None)
         iy = np.clip(np.minimum(y + h, boites_fond[:, 3]) - np.maximum(y, boites_fond[:, 1]), 0, None)
         if len(boites_fond) and (ix * iy).max() > 0.1 * w * h:
@@ -123,7 +102,7 @@ def _coller(fond, flou_fond, boites_fond, morceau, flou_morceau, rng, essais: in
 # Construction des jeux
 # --------------------------------------------------------------------------
 def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
-    """Ajoute les images de la solution dans dossier/…/train ; renvoie la liste de ce qui a été ajouté."""
+    """Ajoute les images de la solution dans train/, renvoie ce qui a été ajouté."""
     rng = np.random.default_rng([graine, SOLUTIONS.index(solution)])
     train = dossier / "images" / "train"
     rares = [train / f"{n}.jpg" for n in tirer_rares(graine)]
@@ -141,8 +120,7 @@ def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
         for image in rares:
             img, boites, classes = _lire(image)
             for r in range(1, FACTEUR):
-                # Chaque version : une symétrie (ou aucune) et toujours une variation photométrique, pour qu'aucune
-                # ne soit une simple copie de l'original.
+                # une symétrie (ou pas) + toujours une variation, pour ne pas avoir de copie exacte
                 mode = ("", "h", "v", "hv")[r % 4]
                 i2, b2 = _symetrie(img, boites, mode)
                 i2 = _photometrie(i2, rng)
@@ -151,8 +129,7 @@ def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
                 ajouts.append({"nom": nom, "source": image.stem, "symetrie": mode or "aucune"})
 
     elif solution == "copypaste":
-        # Les morceaux collés : chaque boîte de la classe rare des 15 images, avec l'éclairage flouté de l'image
-        # entière à cet endroit (flouter l'image entière évite les effets de bord d'un flou sur le seul morceau).
+        # morceaux = les boîtes scratches des 15 images (flou calculé sur l'image entière)
         morceaux = []
         for image in rares:
             img, boites, classes = _lire(image)
@@ -160,7 +137,7 @@ def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
             for (x1, y1, x2, y2), k in zip(boites.round().astype(int), classes):
                 if k == K_RARE and x2 - x1 >= 4 and y2 - y1 >= 4:
                     morceaux.append((image.stem, img[y1:y2, x1:x2], flou[y1:y2, x1:x2]))
-        # Les fonds : images d'entraînement des autres classes, jamais de validation ou de test.
+        # fonds = images train des autres classes
         fonds = sorted(p for p in tp.lister_images(dossier, "train")
                        if not p.stem.startswith(CLASSE_RARE) and "__" not in p.stem)
         n_voulu, tentatives = N_RARE * (FACTEUR - 1), 0
@@ -171,7 +148,7 @@ def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
             fond = fonds[rng.integers(len(fonds))]
             source, morceau, flou_morceau = morceaux[rng.integers(len(morceaux))]
             img, boites, classes = _lire(fond)
-            # Le morceau peut être retourné : une rayure retournée reste une rayure plausible.
+            # une rayure retournée reste une rayure
             mode = ("", "h", "v", "hv")[rng.integers(4)]
             if "h" in mode:
                 morceau, flou_morceau = morceau[:, ::-1], flou_morceau[:, ::-1]
@@ -190,20 +167,20 @@ def _ajouter(dossier, solution: str, graine: int) -> list[dict]:
 
 
 def preparer_solution(graine: int, solution: str):
-    """Écrit (ou réutilise) le jeu YOLO de la solution pour cette graine ; renvoie le chemin de son config.yaml."""
+    """Écrit (ou réutilise) le jeu YOLO de la solution, renvoie son config.yaml."""
     base = preparer_base(graine).parent
     nom = nom_variante(graine, solution)
     dossier = config.CACHE_DONNEES / "neu_yolo" / nom
     attendu = {"solution": solution, "graine": graine, "base": base.name, "rares": tirer_rares(graine),
                "facteur": FACTEUR, "version": VERSION}
     if (dossier / "config.yaml").exists():
-        # Même garde-fou que preparer_yolo : un jeu existant n'est réutilisé que s'il a été fait de la même façon.
+        # on ne réutilise un jeu que s'il a été fait pareil
         lu = json.loads((dossier / "variante.json").read_text(encoding="utf-8"))
         if {k: lu.get(k) for k in attendu} != attendu:
             raise ValueError(f"{dossier} existe déjà, construit autrement : le supprimer ou changer VERSION.")
         return dossier / "config.yaml"
 
-    # Construction dans un dossier temporaire, renommé à la fin : un jeu interrompu n'est jamais réutilisé.
+    # dossier temporaire renommé à la fin : un jeu interrompu n'est pas réutilisé
     tmp = dossier.with_name(nom + ".en_cours")
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(dossier, ignore_errors=True)
@@ -226,7 +203,7 @@ def _boites_par_classe(dossier, partie):
 
 
 def apercu(graine: int, solution: str, n: int = 8):
-    """Grille de n images ajoutées, avec leurs boîtes de la classe rare en rouge : projet/sorties/<variante>.png."""
+    """Aperçu de n images ajoutées avec les boîtes en rouge (sorties/<variante>.png)."""
     from PIL import ImageDraw
 
     dossier = preparer_solution(graine, solution).parent
@@ -246,7 +223,7 @@ def apercu(graine: int, solution: str, n: int = 8):
 
 
 def verifier() -> None:
-    """Pour chaque graine et solution : effectifs, boîtes de la classe rare, validation et test inchangés."""
+    """Effectifs, boîtes de la classe rare, et val / test inchangés."""
     print(f"{'variante':<26} {'train':>6} {'images ' + CLASSE_RARE:>18} {'boîtes ' + CLASSE_RARE:>18}  val/test")
     for graine in GRAINES:
         base = preparer_base(graine).parent
