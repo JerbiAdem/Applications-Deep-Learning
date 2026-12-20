@@ -127,4 +127,4 @@ outils/, pyproject.toml, uv.lock   viennent du dépôt du cours : ne pas modifie
 
 ## Usage des outils d'IA
 
-**À COMPLÉTER** (une ligne : outils utilisés et pour quoi faire).
+Nous avons utilisé Claude pour obtenir plus vite des relectures du code de nos pull requests et nous assurer de sa qualité.
