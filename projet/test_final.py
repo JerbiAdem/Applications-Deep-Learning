@@ -191,7 +191,42 @@ def rares(partie: str) -> dict:
         if lignes:
             print(pd.DataFrame(lignes).to_string(index=False))
             _csv("rares_perte_regagnee", lignes, partie)
-    return {"ap": mesures, "recommandee": recommandee, "perte_regagnee": lignes}
+    return {"ap": mesures, "recommandee": recommandee, "perte_regagnee": lignes,
+            "classification": classification_rares(partie)}
+
+
+def classification_rares(partie: str) -> dict:
+    """Référence sans deep learning des défauts rares (#11) : tri par tôle, SVM contre YOLO.
+
+    SVM complet, réduit (15 images de la classe rare) et solution retenue sur la validation (rares_svm.json) ;
+    YOLO complet, réduit et SOLUTION_RARE_RETENUE ; 3 graines chacun. Les SVM sont réentraînés sur l'entraînement
+    seul (déterministe) et leurs descripteurs recalculés depuis les images : rien n'est réglé sur la partie lue.
+    """
+    from projet.rares import reference_svm as ref_rares
+    from projet.rares.reduction import CLASSE_RARE
+    from projet.toles.donnees import preparer_yolo
+
+    if ref_rares.SOLUTION_YOLO != SOLUTION_RARE_RETENUE:
+        raise ValueError(f"rares/reference_svm.py compare YOLO {ref_rares.SOLUTION_YOLO!r}, test_final retient "
+                         f"{SOLUTION_RARE_RETENUE!r} : les deux doivent être la même solution.")
+    images = tp.lister_images(preparer_yolo("complet").parent, partie)
+    r = ref_rares.evaluer_test(images)  # avec_yolo=True : YOLO mesuré sur les mêmes images, même règle par tôle
+    colonnes = {"svm": ("complet", "reduit", r["svm_retenue"]), "yolo": ("complet", "reduit", SOLUTION_RARE_RETENUE)}
+    lignes = []
+    retenue = f"solution (SVM {r['svm_retenue']}, YOLO {SOLUTION_RARE_RETENUE})"
+    for i, condition in enumerate(("complet", "réduit (15 images)", retenue)):
+        ligne = {"condition": condition}
+        for systeme, variantes in colonnes.items():
+            res = [g["classification"] for g in r[systeme][variantes[i]]]
+            nom = systeme.upper()
+            ligne[f"{nom} : rappel {CLASSE_RARE}"] = _moy([c["rappel_par_classe"][CLASSE_RARE] for c in res])
+            ligne[f"{nom} : accuracy"] = _moy([c["accuracy"] for c in res])
+        lignes.append(ligne)
+    print(f"\nTri par tôle (classe de l'image) sur {partie}, 3 graines : rappel {CLASSE_RARE} et accuracy, "
+          f"SVM (sans deep learning, solution {r['svm_retenue']}) contre YOLO ({SOLUTION_RARE_RETENUE}) :")
+    print(pd.DataFrame(lignes).to_string(index=False))
+    _csv("rares_classification", lignes, partie)
+    return r
 
 
 # ==========================================================================
